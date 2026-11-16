@@ -1,0 +1,70 @@
+from followthelyrics.system import game_bridge
+
+
+def make_game(tmp_path, with_mod=True):
+    exe = tmp_path / "bin" / "x64" / "Cyberpunk2077.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    mod = exe.parent.joinpath(*game_bridge.MOD_DIR)
+    if with_mod:
+        mod.mkdir(parents=True)
+    return exe, mod
+
+
+def read(mod):
+    return (mod / game_bridge.FEED).read_text(encoding="utf-8").splitlines()
+
+
+def test_writes_current_line_into_the_mod_folder(tmp_path):
+    exe, mod = make_game(tmp_path)
+    bridge = game_bridge.GameBridge(clock=lambda: 0.0)
+    bridge.attach(str(exe))
+
+    bridge.feed("song#3", "Monte le son", "Encore\nune fois", True)
+
+    rows = read(mod)
+    assert rows[1:] == ["song#3", "1", "Monte le son", "Encore une fois"]
+
+
+def test_stays_quiet_without_the_mod(tmp_path):
+    exe, mod = make_game(tmp_path, with_mod=False)
+    bridge = game_bridge.GameBridge()
+    bridge.attach(str(exe))
+
+    bridge.feed("song#0", "Monte le son", "", False)
+
+    assert bridge.folder is None
+    assert not mod.exists()
+
+
+def test_other_games_are_ignored(tmp_path):
+    bridge = game_bridge.GameBridge()
+    bridge.attach(str(tmp_path / "eldenring.exe"))
+
+    assert bridge.folder is None
+
+
+def test_heartbeat_only_when_idle(tmp_path):
+    exe, mod = make_game(tmp_path)
+    now = [0.0]
+    bridge = game_bridge.GameBridge(clock=lambda: now[0])
+    bridge.attach(str(exe))
+
+    bridge.feed("song#1", "Monte le son", "", False)
+    first = read(mod)[0]
+    now[0] = 0.5
+    bridge.feed("song#1", "Monte le son", "", False)
+    assert read(mod)[0] == first
+    now[0] = 1.5
+    bridge.feed("song#1", "Monte le son", "", False)
+    assert read(mod)[0] != first
+
+
+def test_close_tells_the_mod(tmp_path):
+    exe, mod = make_game(tmp_path)
+    bridge = game_bridge.GameBridge()
+    bridge.attach(str(exe))
+
+    bridge.close()
+
+    assert read(mod) == ["off"]

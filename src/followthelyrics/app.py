@@ -27,6 +27,7 @@ from followthelyrics.overlay import window
 from followthelyrics.playback import audio
 from followthelyrics.playback import sites
 from followthelyrics.playback import worker
+from followthelyrics.system import game_bridge
 from followthelyrics.system import hotkeys
 from followthelyrics.system import install
 from followthelyrics.system import startup
@@ -63,6 +64,7 @@ class App:
         self.overlay.install_foreground_hook()
         self.exclusive = False
         self.exclusive_tip = ""
+        self.game_bridge = game_bridge.GameBridge()
         self.check_profile()
 
         self.demo = False
@@ -101,6 +103,10 @@ class App:
         self.profile_timer = QTimer()
         self.profile_timer.timeout.connect(self.check_profile)
         self.profile_timer.start(1000)
+
+        self.game_timer = QTimer()
+        self.game_timer.timeout.connect(self.feed_game)
+        self.game_timer.start(100)
 
         self.cfg["hotkeys"] = hotkeys.normalize(self.cfg.get("hotkeys"))
         self.hotkeys_failed = []
@@ -416,9 +422,9 @@ class App:
             self.profiles_mtime = mt
             self.profiles = games.load_profiles()
             self.overlay.profile_key = None
-        key, prof = games.current_profile(
-            self.profiles, self.desktop.foreground.current()
-        )
+        fg = self.desktop.foreground.current()
+        self.game_bridge.attach(fg.path)
+        key, prof = games.current_profile(self.profiles, fg)
         if key != self.overlay.profile_key:
             self.overlay.set_profile(key, prof)
         excl = self.desktop.foreground.exclusive_fullscreen()
@@ -444,6 +450,24 @@ class App:
             except Exception:
                 logger.debug("check_profile failed", exc_info=True)
         self.exclusive = excl
+
+    def feed_game(self):
+        if self.game_bridge.folder is None:
+            return
+        o = self.overlay
+        lines = o.lines
+        if o.state != "ok" or not lines or not o.playing:
+            self.game_bridge.feed("", "", "", False)
+            return
+        idx = o.current_index(o.position())
+        if idx < 0 or idx >= len(lines):
+            self.game_bridge.feed("", "", "", False)
+            return
+        line = lines[idx]
+        upcoming = lines[idx + 1].text if idx + 1 < len(lines) else ""
+        self.game_bridge.feed(
+            f"{o.track_key}#{idx}", line.text, upcoming, line.chorus
+        )
 
     def set_cfg(self, key, value):
         self.cfg[key] = value
@@ -652,6 +676,8 @@ class App:
             self.audio.stop()
         self.hotkeys.stop()
         self.worker.stop()
+        self.game_timer.stop()
+        self.game_bridge.close()
 
 
 INSTANCE_NAME = "LyricsOverlay-instance" + install.TEST_INSTANCE

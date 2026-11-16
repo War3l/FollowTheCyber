@@ -72,7 +72,8 @@ class Win32Foreground:
             hwnd = user32.GetForegroundWindow()
             if not hwnd:
                 return ports.ForegroundApp()
-            exe = os.path.basename(_image_path(_window_pid(hwnd)))
+            path = _image_path(_window_pid(hwnd))
+            exe = os.path.basename(path)
             cls = ctypes.create_unicode_buffer(256)
             user32.GetClassNameW(hwnd, cls, 256)
             if cls.value in SHELL_CLASSES or exe.lower() == "explorer.exe":
@@ -80,7 +81,10 @@ class Win32Foreground:
             title = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(hwnd, title, 256)
             return ports.ForegroundApp(
-                exe, fullscreen=_covers_monitor(hwnd), title=title.value
+                exe,
+                fullscreen=_covers_monitor(hwnd),
+                title=title.value,
+                path=path,
             )
         except Exception:
             logger.debug("current failed", exc_info=True)

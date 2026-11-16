@@ -130,6 +130,7 @@ class ForegroundApp:
     exe: str = ""
     fullscreen: bool = False
     title: str = ""
+    path: str = ""
 
 
 class Foreground(Protocol):
