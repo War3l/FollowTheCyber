@@ -31,8 +31,19 @@ for _, el in ipairs({ -10, 2, 16, 34, 55 }) do
         SCAN[#SCAN + 1] = { yaw, el }
     end
 end
+for _, el in ipairs({ 2, 10, 20 }) do
+    for _, yaw in ipairs({ -7, -4, -2, 2, 4, 7 }) do
+        SCAN[#SCAN + 1] = { yaw, el }
+    end
+end
 local SCAN_PER_FRAME = 10
 local SCAN_RANGE = 32
+local SCAN_MAX = 90
+local OCCLUDERS = { "Static", "Dynamic", "Vehicle", "Terrain", "Destructible", "Foliage" }
+local OCCLUDE_EVERY = 0.12
+local OCCLUDE_FADE = 10
+local CAR_SKIP = 4.5
+local AHEAD_TIME = 1.0
 local SCAN_FRESH = 1.2
 
 local SURF_NEAR = 2.5
@@ -40,7 +51,7 @@ local SURF_FAR = 30
 local SURF_IDEAL = 9
 local LETTER_PER_M = 0.045
 local LETTER_MIN = 0.16
-local LETTER_MAX = 1.0
+local LETTER_MAX = 2.0
 local CHORUS_BOOST = 1.5
 local WALL_TOLERANCE = 0.35
 local ROW_GAP = 1.25
@@ -55,6 +66,8 @@ local CLEARANCE = 1.0
 local VIRTUAL_D = 7
 local VIRTUAL_LETTER = 0.42
 local VIRTUAL_ROW = 4.5
+local VIRTUAL_CARRY = 0.85
+local VIRTUAL_FAR = 40
 
 local MAX_WIDTH = 0.75
 local MAX_HEIGHT = 0.16
@@ -90,6 +103,10 @@ local Mod = {
     texts = {},
     hits = {},
     scanIdx = 0,
+    badGroups = {},
+    skip = 0,
+    inCar = false,
+    dt = 0.016,
     lastBeat = nil,
     lastId = nil,
     beatAt = 0,
@@ -236,15 +253,16 @@ local function carry(dx, dy, dz)
         if not t.wordMode then
             t.x, t.y, t.z = t.x + dx * k, t.y + dy * k, t.z + dz * k
         elseif t.wordBoxes then
+            local kv = k * VIRTUAL_CARRY
             for _, wb in ipairs(t.wordBoxes) do
                 if wb.p and wb.p.virtual then
-                    wb.p.x, wb.p.y, wb.p.z = wb.p.x + dx * k, wb.p.y + dy * k, wb.p.z + dz * k
+                    wb.p.x, wb.p.y, wb.p.z = wb.p.x + dx * kv, wb.p.y + dy * kv, wb.p.z + dz * kv
                 end
             end
             if t.seg and t.seg.virtual then
                 local s2 = t.seg
-                s2.cx, s2.cy, s2.cz = s2.cx + dx * k, s2.cy + dy * k, s2.cz + dz * k
-                s2.rx0, s2.ry0, s2.rz0 = s2.rx0 + dx * k, s2.ry0 + dy * k, s2.rz0 + dz * k
+                s2.cx, s2.cy, s2.cz = s2.cx + dx * kv, s2.cy + dy * kv, s2.cz + dz * kv
+                s2.rx0, s2.ry0, s2.rz0 = s2.rx0 + dx * kv, s2.ry0 + dy * kv, s2.rz0 + dz * kv
             end
         end
     end
@@ -279,18 +297,22 @@ local function visibleAt(x, y, z, cam, margin)
     return u, v
 end
 
-local function raycast(ax, ay, az, bx, by, bz)
+local function raycast(ax, ay, az, bx, by, bz, group)
     local ok, hit, res = pcall(function()
         return Game.GetSpatialQueriesSystem():SyncRaycastByCollisionGroup(
             Vector4.new(ax, ay, az, 1),
             Vector4.new(bx, by, bz, 1),
-            "Static",
+            group or "Static",
             false,
             false
         )
     end)
     if not ok then
-        Mod.wallInfo = "rayons indisponibles : " .. tostring(hit)
+        if not group or group == "Static" then
+            Mod.wallInfo = "rayons indisponibles : " .. tostring(hit)
+        else
+            Mod.badGroups[group] = true
+        end
         return nil
     end
     if not hit or not res or not res.position or not res.normal then
@@ -300,6 +322,39 @@ local function raycast(ax, ay, az, bx, by, bz)
     return { x = p.x, y = p.y, z = p.z, nx = n.x, ny = n.y, nz = n.z }
 end
 
+local function blocked(ax, ay, az, bx, by, bz)
+    for _, group in ipairs(OCCLUDERS) do
+        if not Mod.badGroups[group] and raycast(ax, ay, az, bx, by, bz, group) then
+            return true
+        end
+    end
+    return false
+end
+
+local function rayStart(cam, dx, dy, dz, len)
+    local skip = Mod.skip or 0
+    if skip <= 0 or len <= skip + 0.5 then
+        return cam.x, cam.y, cam.z
+    end
+    local k = skip / len
+    return cam.x + dx * k, cam.y + dy * k, cam.z + dz * k
+end
+
+local function hiddenFrom(cam, px, py, pz, nx, ny)
+    local ox, oy = px + (nx or 0) * 0.3, py + (ny or 0) * 0.3
+    local dx, dy, dz = ox - cam.x, oy - cam.y, pz - cam.z
+    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if len < 0.5 then
+        return false
+    end
+    local sx, sy, sz = rayStart(cam, dx, dy, dz, len)
+    if sx == cam.x and sy == cam.y and sz == cam.z then
+        local k = math.min(0.5, len * 0.5) / len
+        sx, sy, sz = cam.x + dx * k, cam.y + dy * k, cam.z + dz * k
+    end
+    return blocked(ox, oy, pz, sx, sy, sz)
+end
+
 local function onWall(cam, px, py, pz, nx, ny)
     local dx, dy, dz = px - cam.x, py - cam.y, pz - cam.z
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -307,7 +362,8 @@ local function onWall(cam, px, py, pz, nx, ny)
         return false
     end
     local reach = (len + 0.8) / len
-    local r = raycast(cam.x, cam.y, cam.z, cam.x + dx * reach, cam.y + dy * reach, cam.z + dz * reach)
+    local ax, ay, az = rayStart(cam, dx, dy, dz, len)
+    local r = raycast(ax, ay, az, cam.x + dx * reach, cam.y + dy * reach, cam.z + dz * reach)
     if not r then
         return false
     end
@@ -328,14 +384,10 @@ local function scanStep(cam, count)
         local dx = (cam.fx * c - cam.fy * s) * ce
         local dy = (cam.fx * s + cam.fy * c) * ce
         local dz = math.sin(e)
-        local hit = raycast(
-            cam.x,
-            cam.y,
-            cam.z,
-            cam.x + dx * SCAN_RANGE,
-            cam.y + dy * SCAN_RANGE,
-            cam.z + dz * SCAN_RANGE
-        )
+        local range = math.min(SCAN_MAX, SCAN_RANGE + (Mod.speed or 0) * 2)
+        local skip = Mod.skip or 0
+        local ax, ay, az = cam.x + dx * skip, cam.y + dy * skip, cam.z + dz * skip
+        local hit = raycast(ax, ay, az, cam.x + dx * range, cam.y + dy * range, cam.z + dz * range)
         local keep = nil
         if hit and math.abs(hit.nz) < 0.35 then
             local nf = math.sqrt(hit.nx * hit.nx + hit.ny * hit.ny)
@@ -533,6 +585,10 @@ local function wordFits(seg, cam, px, py, pz, half)
     if toCam < 0.3 then
         return false
     end
+    local ahead = (px - cam.x) * cam.fx + (py - cam.y) * cam.fy
+    if ahead < (Mod.speed or 0) * AHEAD_TIME * 0.6 then
+        return false
+    end
     if occupied(px, py, pz, half, seg) then
         return false
     end
@@ -540,20 +596,26 @@ local function wordFits(seg, cam, px, py, pz, half)
     return onWall(cam, px - ex, py - ey, pz, seg.nx, seg.ny)
         and onWall(cam, px + ex, py + ey, pz, seg.nx, seg.ny)
         and onWall(cam, px, py, pz + seg.letter * 0.6, seg.nx, seg.ny)
+        and not hiddenFrom(cam, px, py, pz, seg.nx, seg.ny)
 end
 
 local function surfaceCandidates(cam, t, wordIndex)
     local list = {}
     local last = t.seg or Mod.lastSurface
+    local speed = Mod.speed or 0
+    local near = math.max(SURF_NEAR, (Mod.skip or 0) + 0.5, speed * AHEAD_TIME)
+    local far = SURF_FAR + speed * 2
+    local ideal = SURF_IDEAL + speed * AHEAD_TIME * 1.5
     for _, h in pairs(Mod.hits) do
         if Mod.clock - h.at <= SCAN_FRESH then
             local dx, dy, dz = h.x - cam.x, h.y - cam.y, h.z - cam.z
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             local toCam = -(dx * h.nx + dy * h.ny)
-            if dist >= SURF_NEAR and dist <= SURF_FAR and toCam > 0.5 then
+            local ahead = dx * cam.fx + dy * cam.fy
+            if dist >= near and dist <= far and toCam > 0.5 and ahead >= speed * AHEAD_TIME then
                 local u, v = visibleAt(h.x, h.y, h.z, cam, SCREEN_START)
                 if u then
-                    local score = -math.abs(dist - SURF_IDEAL) * 0.12 - math.abs(v - 0.45) * 1.2
+                    local score = -math.abs(dist - ideal) * 0.12 - math.abs(v - 0.45) * 1.2
                     local rel = h.z - cam.z
                     if rel < -1.1 then
                         score = score - 2 + rel * 0.5
@@ -625,15 +687,16 @@ end
 
 local function virtualSegment(t, i, cam)
     local pitch = clamp(cam.pitch, -0.25, 0.5)
-    local cx = cam.x + cam.fx * VIRTUAL_D
-    local cy = cam.y + cam.fy * VIRTUAL_D
-    local cz = cam.z + pitch * VIRTUAL_D
-    local letter = VIRTUAL_LETTER * Mod.size * (t.chorus and CHORUS_BOOST or 1)
+    local d = math.min(VIRTUAL_FAR, math.max(VIRTUAL_D, (Mod.skip or 0) + 3) + (Mod.speed or 0) * AHEAD_TIME)
+    local cx = cam.x + cam.fx * d
+    local cy = cam.y + cam.fy * d
+    local cz = cam.z + pitch * d
+    local letter = VIRTUAL_LETTER * Mod.size * (t.chorus and CHORUS_BOOST or 1) * d / VIRTUAL_D
     local remaining = 0
     for k = i, #t.words do
         remaining = remaining + wordMeters(t, k, letter) + letter * SPACE_EM
     end
-    local half = math.min(remaining, VIRTUAL_ROW) * 0.5
+    local half = math.min(remaining, VIRTUAL_ROW * d / VIRTUAL_D) * 0.5
     local seg = {
         virtual = true,
         nx = -cam.fx,
@@ -649,6 +712,7 @@ local function virtualSegment(t, i, cam)
     }
     seg.rx0, seg.ry0, seg.rz0 = seg.cx, seg.cy, seg.cz
     seg.width = 0
+    seg.maxRow = VIRTUAL_ROW * d / VIRTUAL_D
     Mod.wallInfo = "aucun mur visible, texte devant toi"
     return seg
 end
@@ -656,7 +720,7 @@ end
 local function tryOnSegment(t, i, cam, seg)
     local w = wordMeters(t, i, seg.letter)
     local gap = seg.count > 0 and seg.letter * SPACE_EM or 0
-    if seg.virtual and seg.width + gap + w > VIRTUAL_ROW and seg.count > 0 then
+    if seg.virtual and seg.width + gap + w > (seg.maxRow or VIRTUAL_ROW) and seg.count > 0 then
         return nil
     end
     local ox = seg.cx + seg.tx * (gap + w * 0.5)
@@ -1006,12 +1070,18 @@ local function updateWords(t, cam)
             local k = math.min(1, (Mod.clock - p.at) / WORD_FADE)
             local e = 1 - (1 - k) ^ 3
             local u, v, sx, sy, angle = wordFrame(p, cam, vw, vh, p.letter / fs)
-            if not u or sx < 0.04 then
+            if u and Mod.clock >= (wb.nextOcc or 0) then
+                wb.nextOcc = Mod.clock + OCCLUDE_EVERY + math.random() * 0.05
+                wb.occluded = hiddenFrom(cam, p.x, p.y, p.z, not p.virtual and p.nx or nil, not p.virtual and p.ny or nil)
+            end
+            local target = (u and not wb.occluded) and 1 or 0
+            wb.seen = (wb.seen or target) + (target - (wb.seen or target)) * math.min(1, Mod.dt * OCCLUDE_FADE)
+            if not u or sx < 0.04 or wb.seen < 0.02 then
                 wb.box:SetVisible(false)
             else
                 local pop = 1 + TAG_POP * (1 - e)
                 wb.box:SetVisible(true)
-                wb.box:SetOpacity(a)
+                wb.box:SetOpacity(a * wb.seen)
                 wb.box:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale))
                 wb.box:SetRotation(angle)
                 wb.box:SetScale(vec2(sx * pop, sy * pop))
@@ -1121,6 +1191,12 @@ end)
 
 registerForEvent("onUpdate", function(dt)
     Mod.clock = Mod.clock + dt
+    Mod.dt = dt
+    local okCar, car = pcall(function()
+        return Game.GetMountedVehicle(Game.GetPlayer())
+    end)
+    Mod.inCar = okCar and car ~= nil
+    Mod.skip = Mod.inCar and CAR_SKIP or 0
     local okMove, dx, dy, dz = pcall(trackMotion, dt)
     if okMove then
         carry(dx, dy, dz)
@@ -1181,6 +1257,16 @@ registerForEvent("onDraw", function()
                 end
             end
             ImGui.Text("Murs : " .. Mod.wallInfo .. " (" .. fresh .. " surfaces autour)")
+            local bad = {}
+            for g in pairs(Mod.badGroups) do
+                bad[#bad + 1] = g
+            end
+            ImGui.Text(string.format(
+                "Vitesse : %.0f km/h%s | obstacles ignorés : %s",
+                (Mod.speed or 0) * 3.6,
+                Mod.inCar and " (voiture)" or "",
+                #bad > 0 and table.concat(bad, ", ") or "aucun"
+            ))
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
             Mod.walls = ImGui.Checkbox("Taguer sur les murs", Mod.walls)
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
