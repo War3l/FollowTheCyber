@@ -106,7 +106,7 @@ class App:
 
         self.game_timer = QTimer()
         self.game_timer.timeout.connect(self.feed_game)
-        self.game_timer.start(100)
+        self.game_timer.start(40)
 
         self.cfg["hotkeys"] = hotkeys.normalize(self.cfg.get("hotkeys"))
         self.hotkeys_failed = []
@@ -424,6 +424,10 @@ class App:
             self.overlay.profile_key = None
         fg = self.desktop.foreground.current()
         self.game_bridge.attach(fg.path)
+        in_game = self.game_bridge.handles(fg.path)
+        if in_game != self.overlay.in_game:
+            self.overlay.in_game = in_game
+            self.overlay.wake()
         key, prof = games.current_profile(self.profiles, fg)
         if key != self.overlay.profile_key:
             self.overlay.set_profile(key, prof)
@@ -459,14 +463,19 @@ class App:
         if o.state != "ok" or not lines or not o.playing:
             self.game_bridge.feed("", "", "", False)
             return
-        idx = o.current_index(o.position())
+        pos = o.position()
+        idx = o.current_index(pos)
         if idx < 0 or idx >= len(lines):
             self.game_bridge.feed("", "", "", False)
             return
         line = lines[idx]
         upcoming = lines[idx + 1].text if idx + 1 < len(lines) else ""
         self.game_bridge.feed(
-            f"{o.track_key}#{idx}", line.text, upcoming, line.chorus
+            f"{o.track_key}#{idx}",
+            line.text,
+            upcoming,
+            line.chorus,
+            game_bridge.words_sung(line, pos),
         )
 
     def set_cfg(self, key, value):

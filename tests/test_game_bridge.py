@@ -1,3 +1,4 @@
+from followthelyrics.lyrics import model
 from followthelyrics.system import game_bridge
 
 
@@ -20,10 +21,36 @@ def test_writes_current_line_into_the_mod_folder(tmp_path):
     bridge = game_bridge.GameBridge(clock=lambda: 0.0)
     bridge.attach(str(exe))
 
-    bridge.feed("song#3", "Monte le son", "Encore\nune fois", True)
+    bridge.feed("song#3", "Monte le son", "Encore\nune fois", True, 2)
 
     rows = read(mod)
-    assert rows[1:] == ["song#3", "1", "Monte le son", "Encore une fois"]
+    assert rows[1:] == ["song#3", "1", "2", "Monte le son", "Encore une fois"]
+
+
+def test_words_sung_follows_word_timing():
+    line = model.build_line(
+        [(10.0, 0.5, "Monte "), (10.5, 0.3, "le "), (10.8, 0.4, "son")]
+    )
+    assert line is not None
+
+    assert game_bridge.words_sung(line, 9.0) == 0
+    assert game_bridge.words_sung(line, 10.1) == 1
+    assert game_bridge.words_sung(line, 10.6) == 2
+    assert game_bridge.words_sung(line, 11.5) == 3
+
+
+def test_words_sung_without_word_timing():
+    assert game_bridge.words_sung(model.Line(1.0, "Monte le son"), 5.0) == -1
+
+
+def test_handles_only_the_attached_game(tmp_path):
+    exe, _ = make_game(tmp_path)
+    bridge = game_bridge.GameBridge()
+
+    assert not bridge.handles(str(exe))
+    bridge.attach(str(exe))
+    assert bridge.handles(str(exe))
+    assert not bridge.handles(str(tmp_path / "chrome.exe"))
 
 
 def test_stays_quiet_without_the_mod(tmp_path):

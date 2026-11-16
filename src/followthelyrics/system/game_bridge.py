@@ -22,6 +22,20 @@ def _clean(text):
     return " ".join(str(text or "").split())
 
 
+def words_sung(line, pos):
+    text, chars = line.text, line.chars
+    if not chars or len(chars) != len(text):
+        return -1
+    sung = 0
+    for i, ch in enumerate(text):
+        if ch.isspace() or (i > 0 and not text[i - 1].isspace()):
+            continue
+        if chars[i][0] > pos:
+            break
+        sung += 1
+    return sung
+
+
 class GameBridge:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
@@ -37,18 +51,34 @@ class GameBridge:
             self.folder = folder
             self.last = None
 
-    def feed(self, line_id, text, upcoming, chorus):
+    def handles(self, exe_path):
+        return self.folder is not None and mod_dir_for(exe_path) == self.folder
+
+    def feed(self, line_id, text, upcoming, chorus, sung=-1):
         if self.folder is None:
             return
-        state = (_clean(line_id), _clean(text), _clean(upcoming), bool(chorus))
+        state = (
+            _clean(line_id),
+            _clean(text),
+            _clean(upcoming),
+            bool(chorus),
+            int(sung),
+        )
         now = self.clock()
         if state == self.last and now - self.sent_at < HEARTBEAT:
             return
         self.last, self.sent_at = state, now
         self.beat += 1
-        line_id, text, upcoming, chorus = state
+        line_id, text, upcoming, chorus, sung = state
         self._write(
-            [str(self.beat), line_id, "1" if chorus else "0", text, upcoming]
+            [
+                str(self.beat),
+                line_id,
+                "1" if chorus else "0",
+                str(sung),
+                text,
+                upcoming,
+            ]
         )
 
     def close(self):
