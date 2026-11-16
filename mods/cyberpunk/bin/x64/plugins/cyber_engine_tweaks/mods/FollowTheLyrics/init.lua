@@ -48,13 +48,20 @@ local Mod = {
 }
 
 local SPOTS = {
-    { d = 7, r = 0, h = 2.2 },
-    { d = 5, r = 3.5, h = 1.6 },
-    { d = 5, r = -3.5, h = 1.6 },
-    { d = 9, r = 2, h = 3.5 },
-    { d = 9, r = -2, h = 3.5 },
+    { d = 7, r = 0, h = 0.5 },
+    { d = 5.5, r = 3.2, h = 0 },
+    { d = 5.5, r = -3.2, h = 0 },
+    { d = 9, r = 2.2, h = 1.6 },
+    { d = 9, r = -2.2, h = 1.6 },
 }
-local SKY = { d = 30, r = 0, h = 14 }
+local EYE = 1.7
+local LOOK_UP = 0.3
+local LOOK_DOWN = -0.3
+local FOLLOW_FROM = 1.5
+local FOLLOW_FULL = 4.5
+local LEAD = 0.75
+local LEAD_MAX = 35
+local TELEPORT = 60
 
 local function vec2(x, y)
     return Vector2.new({ X = x, Y = y })
@@ -173,13 +180,100 @@ local function cameraBasis()
     if not ok or not fwd then
         fwd = player:GetWorldForward()
     end
-    local fx, fy = fwd.x, fwd.y
+    local fx, fy, fz = fwd.x, fwd.y, fwd.z or 0
+    local len3 = math.sqrt(fx * fx + fy * fy + fz * fz)
+    if len3 > 0.001 then
+        fz = fz / len3
+    end
     local len = math.sqrt(fx * fx + fy * fy)
     if len < 0.001 then
         fx, fy, len = 0, 1, 1
     end
     fx, fy = fx / len, fy / len
-    return { x = pos.x, y = pos.y, z = pos.z + 1.7, fx = fx, fy = fy, rx = fy, ry = -fx }
+    return {
+        x = pos.x,
+        y = pos.y,
+        z = pos.z + EYE,
+        fx = fx,
+        fy = fy,
+        pitch = fz,
+        rx = fy,
+        ry = -fx,
+    }
+end
+
+local function trackMotion(dt)
+    local player = Game.GetPlayer()
+    if not player then
+        Mod.lastPos = nil
+        return 0, 0, 0
+    end
+    local p = player:GetWorldPosition()
+    local last = Mod.lastPos
+    Mod.lastPos = { x = p.x, y = p.y, z = p.z }
+    if not last or dt <= 0 then
+        return 0, 0, 0
+    end
+    local dx, dy, dz = p.x - last.x, p.y - last.y, p.z - last.z
+    if dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT then
+        for _, t in ipairs(Mod.texts) do
+            t.dying = t.dying or (Mod.clock - FADE_OUT)
+        end
+        Mod.speed = 0
+        return 0, 0, 0
+    end
+    local v = math.sqrt(dx * dx + dy * dy) / dt
+    Mod.speed = (Mod.speed or 0) + (v - (Mod.speed or 0)) * math.min(1, dt * 4)
+    return dx, dy, dz
+end
+
+local function carry(dx, dy, dz)
+    local s = Mod.speed or 0
+    local k = math.max(0, math.min(1, (s - FOLLOW_FROM) / (FOLLOW_FULL - FOLLOW_FROM)))
+    if k <= 0 then
+        return
+    end
+    for _, t in ipairs(Mod.texts) do
+        t.x = t.x + dx * k
+        t.y = t.y + dy * k
+        t.z = t.z + dz * k
+    end
+end
+
+local function placement(cam, chorus)
+    local pitch = cam.pitch
+    local lead = math.min(LEAD_MAX, (Mod.speed or 0) * LEAD)
+    local jitter = (math.random() - 0.5) * 1.2
+    if pitch < LOOK_DOWN then
+        local d = math.max(2.5, math.min(9, EYE / -pitch))
+        local r = (math.random() - 0.5) * 2.4
+        return {
+            x = cam.x + cam.fx * (d + lead) + cam.rx * r,
+            y = cam.y + cam.fy * (d + lead) + cam.ry * r,
+            z = cam.z - EYE + 0.25,
+            world = chorus and 0.6 or 0.3,
+        }
+    end
+    if chorus or pitch > LOOK_UP then
+        local d = 22 + 25 * math.max(0, pitch) + lead
+        local flat = math.sqrt(math.max(0.05, 1 - pitch * pitch))
+        local up = math.max(pitch, 0.35) / flat
+        return {
+            x = cam.x + cam.fx * d + cam.rx * jitter * 4,
+            y = cam.y + cam.fy * d + cam.ry * jitter * 4,
+            z = cam.z + d * math.min(up, 2.5),
+            world = chorus and 5 or 3.5,
+        }
+    end
+    Mod.spot = Mod.spot % #SPOTS + 1
+    local spot = SPOTS[Mod.spot]
+    local d = spot.d + lead
+    return {
+        x = cam.x + cam.fx * d + cam.rx * (spot.r + jitter),
+        y = cam.y + cam.fy * d + cam.ry * (spot.r + jitter),
+        z = cam.z + pitch * d + spot.h,
+        world = 1,
+    }
 end
 
 local function clearAll()
@@ -195,14 +289,7 @@ local function spawn(text, chorus)
     if not cam then
         return
     end
-    local spot
-    if chorus then
-        spot = SKY
-    else
-        Mod.spot = Mod.spot % #SPOTS + 1
-        spot = SPOTS[Mod.spot]
-    end
-    local jitter = (math.random() - 0.5) * 1.2
+    local where = placement(cam, chorus)
     clearAll()
     local t = {
         text = text,
@@ -210,9 +297,10 @@ local function spawn(text, chorus)
         chorus = chorus,
         born = Mod.clock,
         sung = -1,
-        x = cam.x + cam.fx * spot.d + cam.rx * (spot.r + jitter),
-        y = cam.y + cam.fy * spot.d + cam.ry * (spot.r + jitter),
-        z = cam.z - 1.7 + spot.h,
+        x = where.x,
+        y = where.y,
+        z = where.z,
+        world = where.world,
     }
     local ok, built = pcall(buildInk, t)
     t.ink = ok and built
@@ -318,8 +406,7 @@ local function litWords(t)
 end
 
 local function scaleOf(t, dist)
-    local top = t.chorus and 1.6 or 1.3
-    return math.max(0.3, math.min(top, Mod.size * 7 / math.max(dist, 1)))
+    return math.max(0.2, math.min(2.5, Mod.size * (t.world or 1) * 7 / math.max(dist, 1)))
 end
 
 local function hudSize(root)
@@ -334,7 +421,7 @@ local function hudSize(root)
         return w, h, "mesurée"
     end
     local dw, dh = GetDisplayResolution()
-    return 2160 * dw / dh, 2160, "supposée"
+    return 1080 * dw / dh, 1080, "supposée"
 end
 
 local function revealWords(t)
@@ -435,6 +522,10 @@ end)
 
 registerForEvent("onUpdate", function(dt)
     Mod.clock = Mod.clock + dt
+    local okMove, dx, dy, dz = pcall(trackMotion, dt)
+    if okMove then
+        carry(dx, dy, dz)
+    end
     Mod.pollIn = Mod.pollIn - dt
     if Mod.pollIn <= 0 then
         Mod.pollIn = POLL
