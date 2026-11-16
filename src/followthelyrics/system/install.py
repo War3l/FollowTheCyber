@@ -91,6 +91,7 @@ class Installation:
     def hand_over(self):
         if (
             not settings.FROZEN
+            or settings.CYBER
             or self.running_installed()
             or not self.is_installed()
             or os.environ.get("FTL_PORTABLE")

@@ -264,7 +264,7 @@ class Panel(QWidget):
         super().__init__()
         self.app = app
         self.setObjectName("Panel")
-        self.setWindowTitle("FollowTheLyrics")
+        self.setWindowTitle(settings.SHOWN_NAME)
         self.setWindowIcon(widgets.make_icon())
         self.resize(1160, 770)
         self.setMinimumSize(1020, 660)

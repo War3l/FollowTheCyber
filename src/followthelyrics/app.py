@@ -119,7 +119,7 @@ class App:
         self.panel = panel.Panel(self)
         self.hotkeys.start()
         self.tray = QSystemTrayIcon(widgets.make_icon())
-        self.tray.setToolTip("FollowTheLyrics")
+        self.tray.setToolTip(settings.SHOWN_NAME)
         menu = QMenu()
         self.act_open = menu.addAction(
             i18n.tr("Ouvrir le panneau"), self.show_panel
@@ -167,8 +167,10 @@ class App:
         self.cleanup_timer = QTimer()
         self.cleanup_timer.timeout.connect(self.cleanup_update)
         self.cleanup_timer.start(3000)
-        if self.desktop.release is not None and (
-            settings.FROZEN or os.environ.get("FTL_FAKE_VERSION")
+        if (
+            self.desktop.release is not None
+            and not settings.CYBER
+            and (settings.FROZEN or os.environ.get("FTL_FAKE_VERSION"))
         ):
             QTimer.singleShot(5000, self.check_update)
             self.update_timer = QTimer()
@@ -791,7 +793,7 @@ def main():
                 installation.register()
             except Exception:
                 logger.debug("main failed", exc_info=True)
-        if not install.TEST_INSTANCE:
+        if not install.TEST_INSTANCE and not settings.CYBER:
             desktop_startup.refresh()
     a = App(
         app,

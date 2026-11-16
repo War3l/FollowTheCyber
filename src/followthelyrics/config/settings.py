@@ -13,6 +13,10 @@ OLD_NAMES = ("LyricsOverlay", "Lyrics Overlay")
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(PACKAGE_DIR))
 FROZEN = bool(getattr(sys, "frozen", False))
+CYBER = FROZEN and os.path.basename(sys.executable).lower().startswith(
+    "followthecyber"
+)
+SHOWN_NAME = "FollowTheCyber" if CYBER else APP_NAME
 
 
 def _user_config_root():
