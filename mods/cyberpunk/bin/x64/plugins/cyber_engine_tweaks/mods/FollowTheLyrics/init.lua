@@ -25,56 +25,40 @@ for i = 0, 7 do
     GLOW[#GLOW + 1] = { math.cos(a) * 6, math.sin(a) * 6, 0.5 }
 end
 
-local WALL_LETTER = 0.7
-local WALL_CHORUS = 1.2
-local WALL_SMALLEST = 0.22
-local WALL_MIN = 2.5
-local WALL_MAX = 24
-local WALL_FAST = 12
-local WALL_SPAN = 7
-local WALL_STEP = 0.5
+local SCAN = {}
+for _, el in ipairs({ -10, 2, 16, 34, 55 }) do
+    for yaw = -70, 70, 10 do
+        SCAN[#SCAN + 1] = { yaw, el }
+    end
+end
+local SCAN_PER_FRAME = 10
+local SCAN_RANGE = 32
+local SCAN_FRESH = 1.2
+
+local SURF_NEAR = 2.5
+local SURF_FAR = 30
+local SURF_IDEAL = 9
+local LETTER_PER_M = 0.045
+local LETTER_MIN = 0.16
+local LETTER_MAX = 1.0
+local CHORUS_BOOST = 1.5
 local WALL_TOLERANCE = 0.35
-local WALL_FILL = 0.85
 local ROW_GAP = 1.25
+local MAX_ROWS = 3
 local CHAR_EM = 0.5
 local SPACE_EM = 0.3
 local TAG_POP = 0.35
+local SCREEN_EDGE = 0.04
+local SCREEN_START = 0.1
+local CLEARANCE = 1.0
+
+local VIRTUAL_D = 7
+local VIRTUAL_LETTER = 0.42
+local VIRTUAL_ROW = 4.5
+
 local MAX_WIDTH = 0.75
 local MAX_HEIGHT = 0.16
 
-local Mod = {
-    enabled = true,
-    size = 1.0,
-    glow = 0.1,
-    posScale = 1.0,
-    walls = true,
-    rotFlip = false,
-    side = 1,
-    wallInfo = "pas encore cherché",
-    hud = "?",
-    font = 1,
-    flipY = false,
-    texts = {},
-    lastBeat = nil,
-    lastId = nil,
-    sung = -1,
-    beatAt = 0,
-    clock = 0,
-    pollIn = 0,
-    alive = false,
-    status = "en attente de FollowTheLyrics",
-    renderer = "?",
-    spot = 0,
-    overlay = false,
-}
-
-local SPOTS = {
-    { d = 7, r = 0, h = 0.5 },
-    { d = 5.5, r = 3.2, h = 0 },
-    { d = 5.5, r = -3.2, h = 0 },
-    { d = 9, r = 2.2, h = 1.6 },
-    { d = 9, r = -2.2, h = 1.6 },
-}
 local EYE = 1.7
 local LOOK_UP = 0.3
 local LOOK_DOWN = -0.3
@@ -84,9 +68,46 @@ local LEAD = 0.75
 local LEAD_MAX = 35
 local TELEPORT = 60
 
+local SPOTS = {
+    { d = 7, r = 0, h = 0.5 },
+    { d = 5.5, r = 3.2, h = 0 },
+    { d = 5.5, r = -3.2, h = 0 },
+    { d = 9, r = 2.2, h = 1.6 },
+    { d = 9, r = -2.2, h = 1.6 },
+}
+
+local Mod = {
+    enabled = true,
+    size = 1.0,
+    glow = 0.1,
+    posScale = 1.0,
+    walls = true,
+    rotFlip = false,
+    wallInfo = "pas encore cherché",
+    hud = "?",
+    font = 1,
+    flipY = false,
+    texts = {},
+    hits = {},
+    scanIdx = 0,
+    lastBeat = nil,
+    lastId = nil,
+    beatAt = 0,
+    clock = 0,
+    pollIn = 0,
+    alive = false,
+    status = "en attente de FollowTheLyrics",
+    renderer = "?",
+    spot = 0,
+    overlay = false,
+    lastSurface = nil,
+}
+
 local atan2 = math.atan2 or function(y, x)
     return math.atan(y, x)
 end
+
+local unpackList = table.unpack or unpack
 
 local function vec2(x, y)
     return Vector2.new({ X = x, Y = y })
@@ -107,6 +128,18 @@ local function utf8len(s)
     return n
 end
 
+local function splitWords(text)
+    local words = {}
+    for w in string.gmatch(text, "%S+") do
+        words[#words + 1] = w
+    end
+    return words
+end
+
+local function clamp(x, lo, hi)
+    return math.max(lo, math.min(hi, x))
+end
+
 local function hudRoot()
     local root
     local ok = pcall(function()
@@ -117,129 +150,6 @@ local function hudRoot()
         return root
     end
     return nil
-end
-
-local function splitWords(text)
-    local words = {}
-    for w in string.gmatch(text, "%S+") do
-        words[#words + 1] = w
-    end
-    return words
-end
-
-local function makeLayer(words, size, glowLayer)
-    local panel = inkHorizontalPanel.new()
-    panel:SetAnchor(inkEAnchor.Centered)
-    panel:SetAnchorPoint(vec2(0.5, 0.5))
-    local font = FONTS[Mod.font] or FONTS[1]
-    local cells = {}
-    for i, w in ipairs(words) do
-        local t = inkText.new()
-        t:SetFontFamily(font.path, font.style)
-        t:SetFontSize(size)
-        t:SetLetterCase(textLetterCase.OriginalCase)
-        t:SetTintColor(color(1))
-        t:SetText(i < #words and (w .. " ") or w)
-        pcall(function()
-            t:SetFitToContent(true)
-        end)
-        t:Reparent(panel, -1)
-        cells[i] = t
-    end
-    return panel, cells
-end
-
-local function buildInk(t)
-    local root = hudRoot()
-    if not root then
-        return false
-    end
-    local box = inkCanvas.new()
-    box:SetAnchor(inkEAnchor.Centered)
-    box:SetAnchorPoint(vec2(0.5, 0.5))
-    box:SetOpacity(0)
-    local size = t.chorus and CHORUS_FONT or BASE_FONT
-    t.glowLayers = {}
-    for _, o in ipairs(GLOW) do
-        local panel, cells = makeLayer(t.words, size, true)
-        panel:SetTranslation(vec2(o[1], o[2]))
-        panel:Reparent(box, -1)
-        for _, cell in ipairs(cells) do
-            cell:SetOpacity(0)
-        end
-        t.glowLayers[#t.glowLayers + 1] = { cells = cells, weight = o[3], panel = panel }
-    end
-    local panel, cells = makeLayer(t.words, size, false)
-    panel:Reparent(box, -1)
-    for _, cell in ipairs(cells) do
-        cell:SetOpacity(0)
-    end
-    t.cells = cells
-    t.revealAt, t.wordK = {}, {}
-    box:Reparent(root, -1)
-    t.box, t.root = box, root
-    return true
-end
-
-local function makeWord(word, size)
-    local font = FONTS[Mod.font] or FONTS[1]
-    local t = inkText.new()
-    t:SetAnchor(inkEAnchor.Centered)
-    t:SetAnchorPoint(vec2(0.5, 0.5))
-    t:SetFontFamily(font.path, font.style)
-    t:SetFontSize(size)
-    t:SetLetterCase(textLetterCase.OriginalCase)
-    t:SetTintColor(color(1))
-    t:SetText(word)
-    pcall(function()
-        t:SetFitToContent(true)
-    end)
-    t:SetOpacity(0)
-    return t
-end
-
-local function buildWallInk(t)
-    local root = hudRoot()
-    if not root then
-        return false
-    end
-    local size = t.chorus and CHORUS_FONT or BASE_FONT
-    t.wordBoxes = {}
-    for i, word in ipairs(t.words) do
-        local box = inkCanvas.new()
-        box:SetAnchor(inkEAnchor.Centered)
-        box:SetAnchorPoint(vec2(0.5, 0.5))
-        box:SetVisible(false)
-        local glows = {}
-        for gi = 1, #GLOW do
-            local g = makeWord(word, size)
-            g:Reparent(box, -1)
-            glows[gi] = g
-        end
-        local main = makeWord(word, size)
-        main:Reparent(box, -1)
-        box:Reparent(root, -1)
-        t.wordBoxes[i] = { box = box, main = main, glows = glows }
-    end
-    t.revealAt = {}
-    t.box, t.root = true, root
-    return true
-end
-
-local function dropInk(t)
-    if t.root and t.wordBoxes then
-        for _, wb in ipairs(t.wordBoxes) do
-            pcall(function()
-                t.root:RemoveChild(wb.box)
-            end)
-        end
-        t.wordBoxes = nil
-    elseif t.box and t.root then
-        pcall(function()
-            t.root:RemoveChild(t.box)
-        end)
-    end
-    t.box = nil
 end
 
 local function readFeed()
@@ -307,6 +217,7 @@ local function trackMotion(dt)
         for _, t in ipairs(Mod.texts) do
             t.dying = t.dying or (Mod.clock - FADE_OUT)
         end
+        Mod.hits = {}
         Mod.speed = 0
         return 0, 0, 0
     end
@@ -317,17 +228,55 @@ end
 
 local function carry(dx, dy, dz)
     local s = Mod.speed or 0
-    local k = math.max(0, math.min(1, (s - FOLLOW_FROM) / (FOLLOW_FULL - FOLLOW_FROM)))
+    local k = clamp((s - FOLLOW_FROM) / (FOLLOW_FULL - FOLLOW_FROM), 0, 1)
     if k <= 0 then
         return
     end
     for _, t in ipairs(Mod.texts) do
-        if not t.wall then
-            t.x = t.x + dx * k
-            t.y = t.y + dy * k
-            t.z = t.z + dz * k
+        if not t.wordMode then
+            t.x, t.y, t.z = t.x + dx * k, t.y + dy * k, t.z + dz * k
+        elseif t.wordBoxes then
+            for _, wb in ipairs(t.wordBoxes) do
+                if wb.p and wb.p.virtual then
+                    wb.p.x, wb.p.y, wb.p.z = wb.p.x + dx * k, wb.p.y + dy * k, wb.p.z + dz * k
+                end
+            end
+            if t.seg and t.seg.virtual then
+                local s2 = t.seg
+                s2.cx, s2.cy, s2.cz = s2.cx + dx * k, s2.cy + dy * k, s2.cz + dz * k
+                s2.rx0, s2.ry0, s2.rz0 = s2.rx0 + dx * k, s2.ry0 + dy * k, s2.rz0 + dz * k
+            end
         end
     end
+end
+
+local function projectPoint(x, y, z)
+    local p
+    local ok = pcall(function()
+        p = Game.GetCameraSystem():ProjectPoint(Vector4.new(x, y, z, 1))
+    end)
+    if not ok or not p then
+        return nil
+    end
+    local sy = Mod.flipY and p.y or -p.y
+    return (p.x + 1) * 0.5, (sy + 1) * 0.5
+end
+
+local function pointInFront(x, y, cam)
+    local dx, dy = x - cam.x, y - cam.y
+    local flat = math.sqrt(dx * dx + dy * dy)
+    return flat > 0.3 and (dx * cam.fx + dy * cam.fy) / flat > 0.1
+end
+
+local function visibleAt(x, y, z, cam, margin)
+    if not pointInFront(x, y, cam) then
+        return nil
+    end
+    local u, v = projectPoint(x, y, z)
+    if not u or u < margin or u > 1 - margin or v < margin or v > 1 - margin then
+        return nil
+    end
+    return u, v
 end
 
 local function raycast(ax, ay, az, bx, by, bz)
@@ -351,7 +300,7 @@ local function raycast(ax, ay, az, bx, by, bz)
     return { x = p.x, y = p.y, z = p.z, nx = n.x, ny = n.y, nz = n.z }
 end
 
-local function onWall(cam, px, py, pz, w)
+local function onWall(cam, px, py, pz, nx, ny)
     local dx, dy, dz = px - cam.x, py - cam.y, pz - cam.z
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
     if len < 0.3 then
@@ -366,205 +315,430 @@ local function onWall(cam, px, py, pz, w)
     if ex * ex + ey * ey + ez * ez > WALL_TOLERANCE * WALL_TOLERANCE then
         return false
     end
-    return r.nx * w.nx + r.ny * w.ny > 0.85 and math.abs(r.nz) < 0.35
+    return r.nx * nx + r.ny * ny > 0.85 and math.abs(r.nz) < 0.35
 end
 
-local function extent(cam, w, ux, uy, uz, limit, step)
-    local reach = 0
-    local d = step
-    while d <= limit do
-        if not onWall(cam, w.x + ux * d, w.y + uy * d, w.z + uz * d, w) then
-            break
+local function scanStep(cam, count)
+    for _ = 1, count do
+        Mod.scanIdx = Mod.scanIdx % #SCAN + 1
+        local yaw, el = SCAN[Mod.scanIdx][1], SCAN[Mod.scanIdx][2]
+        local a, e = math.rad(yaw), math.rad(el)
+        local c, s = math.cos(a), math.sin(a)
+        local ce = math.cos(e)
+        local dx = (cam.fx * c - cam.fy * s) * ce
+        local dy = (cam.fx * s + cam.fy * c) * ce
+        local dz = math.sin(e)
+        local hit = raycast(
+            cam.x,
+            cam.y,
+            cam.z,
+            cam.x + dx * SCAN_RANGE,
+            cam.y + dy * SCAN_RANGE,
+            cam.z + dz * SCAN_RANGE
+        )
+        local keep = nil
+        if hit and math.abs(hit.nz) < 0.35 then
+            local nf = math.sqrt(hit.nx * hit.nx + hit.ny * hit.ny)
+            if nf > 0.01 then
+                local nx, ny = hit.nx / nf, hit.ny / nf
+                if -(dx * nx + dy * ny) / math.max(ce, 0.05) > 0.2 then
+                    keep = { x = hit.x, y = hit.y, z = hit.z, nx = nx, ny = ny, at = Mod.clock }
+                end
+            end
         end
-        reach = d
-        d = d + step
+        Mod.hits[Mod.scanIdx] = keep
     end
-    return reach
 end
 
-local function wordWidths(words, letter)
-    local widths, space = {}, letter * SPACE_EM
-    for i, word in ipairs(words) do
-        widths[i] = utf8len(word) * letter * CHAR_EM
+local function makeLayer(words, size)
+    local panel = inkHorizontalPanel.new()
+    panel:SetAnchor(inkEAnchor.Centered)
+    panel:SetAnchorPoint(vec2(0.5, 0.5))
+    local font = FONTS[Mod.font] or FONTS[1]
+    local cells = {}
+    for i, w in ipairs(words) do
+        local t = inkText.new()
+        t:SetFontFamily(font.path, font.style)
+        t:SetFontSize(size)
+        t:SetLetterCase(textLetterCase.OriginalCase)
+        t:SetTintColor(color(1))
+        t:SetText(i < #words and (w .. " ") or w)
+        pcall(function()
+            t:SetFitToContent(true)
+        end)
+        t:SetOpacity(0)
+        t:Reparent(panel, -1)
+        cells[i] = t
     end
-    return widths, space
+    return panel, cells
 end
 
-local function splitRows(words, rows)
-    if rows == 1 or #words < 2 then
-        local all = {}
-        for i = 1, #words do
-            all[i] = i
-        end
-        return { all }
-    end
-    local total = 0
-    for _, word in ipairs(words) do
-        total = total + utf8len(word) + 1
-    end
-    local first, acc = {}, 0
-    local cut = #words
-    for i, word in ipairs(words) do
-        acc = acc + utf8len(word) + 1
-        if acc >= total / 2 then
-            cut = math.min(i, #words - 1)
-            break
-        end
-    end
-    local second = {}
-    for i = 1, #words do
-        if i <= cut then
-            first[#first + 1] = i
-        else
-            second[#second + 1] = i
-        end
-    end
-    return { first, second }
+local function fontSizeOf(t)
+    return t.chorus and CHORUS_FONT or BASE_FONT
 end
 
-local function rowWidth(row, widths, space)
-    local w = 0
-    for k, i in ipairs(row) do
-        w = w + widths[i] + (k > 1 and space or 0)
+local function buildFloatInk(t)
+    local root = hudRoot()
+    if not root then
+        return false
     end
-    return w
+    local box = inkCanvas.new()
+    box:SetAnchor(inkEAnchor.Centered)
+    box:SetAnchorPoint(vec2(0.5, 0.5))
+    box:SetOpacity(0)
+    local size = fontSizeOf(t)
+    t.glowLayers = {}
+    for _, o in ipairs(GLOW) do
+        local panel, cells = makeLayer(t.words, size)
+        panel:SetTranslation(vec2(o[1], o[2]))
+        panel:Reparent(box, -1)
+        t.glowLayers[#t.glowLayers + 1] = { cells = cells, weight = o[3], panel = panel }
+    end
+    local panel, cells = makeLayer(t.words, size)
+    panel:Reparent(box, -1)
+    t.cells = cells
+    t.revealAt, t.wordK = {}, {}
+    box:Reparent(root, -1)
+    t.box, t.root = box, root
+    return true
 end
 
-local function fitOnWall(words, chorus, width, height)
-    local target = chorus and WALL_CHORUS or WALL_LETTER
-    local best
-    for rows = 1, 2 do
-        local layout = splitRows(words, rows)
-        local unitW, unitS = wordWidths(words, 1)
-        local widest = 0
-        for _, row in ipairs(layout) do
-            widest = math.max(widest, rowWidth(row, unitW, unitS))
-        end
-        local byWidth = width * WALL_FILL / math.max(widest, 0.01)
-        local byHeight = height * WALL_FILL / (#layout * ROW_GAP)
-        local letter = math.min(target, byWidth, byHeight)
-        if not best or letter > best.letter * 1.15 then
-            best = { letter = letter, rows = layout }
-        end
-    end
-    return best
+local function makeWord(word, size)
+    local font = FONTS[Mod.font] or FONTS[1]
+    local t = inkText.new()
+    t:SetAnchor(inkEAnchor.Centered)
+    t:SetAnchorPoint(vec2(0.5, 0.5))
+    t:SetFontFamily(font.path, font.style)
+    t:SetFontSize(size)
+    t:SetLetterCase(textLetterCase.OriginalCase)
+    t:SetTintColor(color(1))
+    t:SetText(word)
+    pcall(function()
+        t:SetFitToContent(true)
+    end)
+    t:SetOpacity(0)
+    return t
 end
 
-local function occupied(x, y, z, radius)
+local function buildWordInk(t)
+    local root = hudRoot()
+    if not root then
+        return false
+    end
+    local size = fontSizeOf(t)
+    t.wordBoxes = {}
+    for i, word in ipairs(t.words) do
+        local box = inkCanvas.new()
+        box:SetAnchor(inkEAnchor.Centered)
+        box:SetAnchorPoint(vec2(0.5, 0.5))
+        box:SetVisible(false)
+        local glows = {}
+        for gi = 1, #GLOW do
+            local g = makeWord(word, size)
+            g:Reparent(box, -1)
+            glows[gi] = g
+        end
+        local main = makeWord(word, size)
+        main:Reparent(box, -1)
+        box:Reparent(root, -1)
+        t.wordBoxes[i] = { box = box, main = main, glows = glows }
+    end
+    t.box, t.root = true, root
+    return true
+end
+
+local function dropInk(t)
+    if t.root and t.wordBoxes then
+        for _, wb in ipairs(t.wordBoxes) do
+            pcall(function()
+                t.root:RemoveChild(wb.box)
+            end)
+        end
+    elseif t.box and t.root then
+        pcall(function()
+            t.root:RemoveChild(t.box)
+        end)
+    end
+    t.box = nil
+end
+
+local function wordPx(t, i)
+    local wb = t.wordBoxes and t.wordBoxes[i]
+    if wb and not wb.px then
+        local ok, size = pcall(function()
+            return wb.main:GetDesiredSize()
+        end)
+        if ok and size and size.X and size.X >= 1 then
+            wb.px = size.X
+        end
+    end
+    if wb and wb.px then
+        return wb.px
+    end
+    return utf8len(t.words[i]) * fontSizeOf(t) * CHAR_EM
+end
+
+local function wordMeters(t, i, letter)
+    return wordPx(t, i) * letter / fontSizeOf(t)
+end
+
+local function occupied(x, y, z, radius, skip)
     for _, t in ipairs(Mod.texts) do
-        if t.wall and not (t.dying and Mod.clock - t.dying > FADE_OUT * 0.5) then
-            local dx, dy, dz = t.x - x, t.y - y, t.z - z
-            local r = (t.halfWidth or 1) + radius
-            if dx * dx + dy * dy + dz * dz < r * r then
-                return true
+        if t.wordBoxes and not (t.dying and Mod.clock - t.dying > FADE_OUT * 0.5) then
+            for _, wb in ipairs(t.wordBoxes) do
+                local p = wb.p
+                if p and not p.virtual and p.seg ~= skip then
+                    local dx, dy, dz = p.x - x, p.y - y, p.z - z
+                    local r = radius + p.half
+                    if dx * dx + dy * dy + dz * dz < r * r then
+                        return true
+                    end
+                end
             end
         end
     end
     return false
 end
 
-local function measureWall(cam, w, words, chorus)
-    local left = extent(cam, w, -w.tx, -w.ty, 0, WALL_SPAN, WALL_STEP)
-    local right = extent(cam, w, w.tx, w.ty, 0, WALL_SPAN, WALL_STEP)
-    local up = extent(cam, w, 0, 0, 1, WALL_SPAN * 0.6, WALL_STEP)
-    local down = extent(cam, w, 0, 0, -1, 2.0, WALL_STEP)
-    local width = left + right + WALL_STEP
-    local height = up + down + WALL_STEP
-    local fit = fitOnWall(words, chorus, width, height)
-    if fit.letter < WALL_SMALLEST then
-        return nil, string.format("mur trop petit (%.1f x %.1f m)", width, height)
+local function tangentFor(h, cam)
+    local tx, ty = -h.ny, h.nx
+    local u0 = projectPoint(h.x, h.y, h.z)
+    local u1 = projectPoint(h.x + tx * 0.5, h.y + ty * 0.5, h.z)
+    if u0 and u1 and pointInFront(h.x + tx * 0.5, h.y + ty * 0.5, cam) then
+        if u1 < u0 then
+            tx, ty = -tx, -ty
+        end
+    elseif tx * cam.rx + ty * cam.ry < 0 then
+        tx, ty = -tx, -ty
     end
-    local shift = (right - left) * 0.5
-    local zmid = w.z + (up - down) * 0.5
-    local block = #fit.rows * ROW_GAP * fit.letter
-    local zc = math.max(w.z - down + block * 0.5, math.min(zmid, w.z + up - block * 0.5))
-    if not chorus then
-        zc = math.max(w.z - down + block * 0.5, math.min(w.z + 0.2, zc))
-    end
-    local cx, cy = w.x + w.tx * shift, w.y + w.ty * shift
-    local unitW, unitS = wordWidths(words, fit.letter)
-    local half = 0
-    for _, row in ipairs(fit.rows) do
-        half = math.max(half, rowWidth(row, unitW, unitS) * 0.5)
-    end
-    if occupied(cx, cy, zc, half) then
-        return nil, "mur déjà occupé"
-    end
-    return {
-        x = cx + w.nx * 0.05,
-        y = cy + w.ny * 0.05,
-        z = zc,
-        wall = true,
-        nx = w.nx,
-        ny = w.ny,
-        tx = w.tx,
-        ty = w.ty,
-        letter = fit.letter,
-        rows = fit.rows,
-        halfWidth = half,
-    }, string.format("mur %.1f x %.1f m, lettres %.2f m", width, height, fit.letter)
+    return tx, ty
 end
 
-local function findWall(cam, chorus, words)
-    local speed = Mod.speed or 0
-    if speed > WALL_FAST then
-        Mod.wallInfo = "trop rapide, texte flottant"
-        return nil
+local function samePlane(a, b)
+    if not a or not b or a.virtual or b.virtual then
+        return false
     end
-    local near = math.max(WALL_MIN, speed * 2.5)
-    local far = WALL_MAX + speed * 2
-    Mod.side = -Mod.side
-    local s = Mod.side
-    local angles = { 22 * s, 14 * s, 30 * s, -22 * s, -14 * s, -30 * s, 6 * s, -6 * s }
-    local aim = chorus and 2.2 or 0.4
-    local why = "aucun mur proche"
-    for _, deg in ipairs(angles) do
-        local a = math.rad(deg)
-        local c, sn = math.cos(a), math.sin(a)
-        local dx = cam.fx * c - cam.fy * sn
-        local dy = cam.fx * sn + cam.fy * c
-        local dz = aim / far
-        local hit = raycast(cam.x, cam.y, cam.z, cam.x + dx * far, cam.y + dy * far, cam.z + dz * far)
-        if hit then
-            local hx, hy = hit.x - cam.x, hit.y - cam.y
-            local dist = math.sqrt(hx * hx + hy * hy)
-            local nflat = math.sqrt(hit.nx * hit.nx + hit.ny * hit.ny)
-            if dist >= near and dist <= far and math.abs(hit.nz) < 0.35 and nflat > 0.01 then
-                local nx, ny = hit.nx / nflat, hit.ny / nflat
-                if (-hx * nx - hy * ny) / dist > 0.3 then
-                    local tx, ty = -ny, nx
-                    if tx * cam.rx + ty * cam.ry < 0 then
-                        tx, ty = -tx, -ty
+    local d = (b.x - a.x) * a.nx + (b.y - a.y) * a.ny
+    return a.nx * b.nx + a.ny * b.ny > 0.95 and math.abs(d) < 0.6
+end
+
+local function wordFits(seg, cam, px, py, pz, half)
+    if not visibleAt(px, py, pz, cam, SCREEN_EDGE) then
+        return false
+    end
+    if seg.virtual then
+        return true
+    end
+    local toCam = (cam.x - px) * seg.nx + (cam.y - py) * seg.ny
+    if toCam < 0.3 then
+        return false
+    end
+    if occupied(px, py, pz, half, seg) then
+        return false
+    end
+    local ex, ey = seg.tx * half, seg.ty * half
+    return onWall(cam, px - ex, py - ey, pz, seg.nx, seg.ny)
+        and onWall(cam, px + ex, py + ey, pz, seg.nx, seg.ny)
+        and onWall(cam, px, py, pz + seg.letter * 0.6, seg.nx, seg.ny)
+end
+
+local function surfaceCandidates(cam, t, wordIndex)
+    local list = {}
+    local last = t.seg or Mod.lastSurface
+    for _, h in pairs(Mod.hits) do
+        if Mod.clock - h.at <= SCAN_FRESH then
+            local dx, dy, dz = h.x - cam.x, h.y - cam.y, h.z - cam.z
+            local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local toCam = -(dx * h.nx + dy * h.ny)
+            if dist >= SURF_NEAR and dist <= SURF_FAR and toCam > 0.5 then
+                local u, v = visibleAt(h.x, h.y, h.z, cam, SCREEN_START)
+                if u then
+                    local score = -math.abs(dist - SURF_IDEAL) * 0.12 - math.abs(v - 0.45) * 1.2
+                    local rel = h.z - cam.z
+                    if rel < -1.1 then
+                        score = score - 2 + rel * 0.5
+                    elseif rel > 4 then
+                        score = score - (rel - 4) * 0.15
                     end
-                    local w = { x = hit.x, y = hit.y, z = hit.z, nx = nx, ny = ny, tx = tx, ty = ty }
-                    local placed, info = measureWall(cam, w, words, chorus)
-                    why = info
-                    if placed then
-                        Mod.wallInfo = string.format("%s, à %.0f m", info, dist)
-                        return placed
+                    if last and not last.virtual then
+                        if samePlane(last, h) then
+                            score = score - 4
+                        end
+                        if last.u then
+                            score = score + math.abs(u - last.u) * 3.5
+                        end
                     end
+                    score = score + math.random() * 0.8
+                    list[#list + 1] = { h = h, u = u, v = v, dist = dist, score = score }
                 end
             end
         end
     end
-    if not Mod.wallInfo:find("indisponibles") then
-        Mod.wallInfo = why
+    table.sort(list, function(a, b)
+        return a.score > b.score
+    end)
+    return list
+end
+
+local function startSegment(t, i, cam)
+    local tries = 0
+    for _, c in ipairs(surfaceCandidates(cam, t, i)) do
+        tries = tries + 1
+        if tries > 5 then
+            break
+        end
+        local h = c.h
+        local tx, ty = tangentFor(h, cam)
+        local letter = clamp(c.dist * LETTER_PER_M, LETTER_MIN, LETTER_MAX) * Mod.size
+        if t.chorus then
+            letter = math.min(LETTER_MAX * 1.4, letter * CHORUS_BOOST)
+        end
+        local seg = {
+            nx = h.nx,
+            ny = h.ny,
+            tx = tx,
+            ty = ty,
+            letter = letter,
+            x = h.x + h.nx * 0.05,
+            y = h.y + h.ny * 0.05,
+            z = h.z,
+            u = c.u,
+            rows = 1,
+        }
+        local w = wordMeters(t, i, letter)
+        for _, shift in ipairs({ 0, -0.6, 0.6, -1.2, 1.2, -2 }) do
+            local ox = seg.x + tx * w * shift
+            local oy = seg.y + ty * w * shift
+            if wordFits(seg, cam, ox, oy, seg.z, w * 0.5) then
+                seg.cx = ox - tx * w * 0.5
+                seg.cy = oy - ty * w * 0.5
+                seg.cz = seg.z
+                seg.rx0, seg.ry0, seg.rz0 = seg.cx, seg.cy, seg.cz
+                seg.count = 0
+                Mod.wallInfo = string.format("mur à %.0f m, lettres %.2f m", c.dist, letter)
+                return seg
+            end
+        end
     end
     return nil
 end
 
-local function placement(cam, chorus, words)
-    local pitch = cam.pitch
-    if Mod.walls and pitch >= LOOK_DOWN and pitch <= LOOK_UP then
-        local wall = findWall(cam, chorus, words)
-        if wall then
-            return wall
+local function virtualSegment(t, i, cam)
+    local pitch = clamp(cam.pitch, -0.25, 0.5)
+    local cx = cam.x + cam.fx * VIRTUAL_D
+    local cy = cam.y + cam.fy * VIRTUAL_D
+    local cz = cam.z + pitch * VIRTUAL_D
+    local letter = VIRTUAL_LETTER * Mod.size * (t.chorus and CHORUS_BOOST or 1)
+    local remaining = 0
+    for k = i, #t.words do
+        remaining = remaining + wordMeters(t, k, letter) + letter * SPACE_EM
+    end
+    local half = math.min(remaining, VIRTUAL_ROW) * 0.5
+    local seg = {
+        virtual = true,
+        nx = -cam.fx,
+        ny = -cam.fy,
+        tx = cam.rx,
+        ty = cam.ry,
+        letter = letter,
+        rows = 1,
+        count = 0,
+        cx = cx - cam.rx * half,
+        cy = cy - cam.ry * half,
+        cz = cz,
+    }
+    seg.rx0, seg.ry0, seg.rz0 = seg.cx, seg.cy, seg.cz
+    seg.width = 0
+    Mod.wallInfo = "aucun mur visible, texte devant toi"
+    return seg
+end
+
+local function tryOnSegment(t, i, cam, seg)
+    local w = wordMeters(t, i, seg.letter)
+    local gap = seg.count > 0 and seg.letter * SPACE_EM or 0
+    if seg.virtual and seg.width + gap + w > VIRTUAL_ROW and seg.count > 0 then
+        return nil
+    end
+    local ox = seg.cx + seg.tx * (gap + w * 0.5)
+    local oy = seg.cy + seg.ty * (gap + w * 0.5)
+    if wordFits(seg, cam, ox, oy, seg.cz, w * 0.5) then
+        return ox, oy, seg.cz, w, gap
+    end
+    return nil
+end
+
+local function newRow(seg)
+    if seg.rows >= MAX_ROWS then
+        return false
+    end
+    local drop = ROW_GAP * seg.letter
+    seg.rx0, seg.ry0, seg.rz0 = seg.rx0, seg.ry0, seg.rz0 - drop
+    seg.cx, seg.cy, seg.cz = seg.rx0, seg.ry0, seg.rz0
+    seg.rows = seg.rows + 1
+    seg.count = 0
+    seg.width = 0
+    return true
+end
+
+local function placeWord(t, i, cam)
+    local seg = t.seg
+    local px, py, pz, w, gap
+    if seg then
+        px, py, pz, w, gap = tryOnSegment(t, i, cam, seg)
+        if not px then
+            local saved = { seg.cx, seg.cy, seg.cz, seg.rx0, seg.ry0, seg.rz0, seg.rows, seg.count, seg.width }
+            if newRow(seg) then
+                px, py, pz, w, gap = tryOnSegment(t, i, cam, seg)
+            end
+            if not px then
+                seg.cx, seg.cy, seg.cz, seg.rx0, seg.ry0, seg.rz0, seg.rows, seg.count, seg.width = unpackList(saved)
+            end
         end
     end
+    if not px then
+        seg = Mod.walls and startSegment(t, i, cam) or nil
+        if not seg then
+            seg = virtualSegment(t, i, cam)
+        end
+        t.seg = seg
+        px, py, pz, w, gap = tryOnSegment(t, i, cam, seg)
+        if not px then
+            local ox = seg.cx + seg.tx * wordMeters(t, i, seg.letter) * 0.5
+            local oy = seg.cy + seg.ty * wordMeters(t, i, seg.letter) * 0.5
+            px, py, pz, w, gap = ox, oy, seg.cz, wordMeters(t, i, seg.letter), 0
+        end
+    end
+    seg.cx = seg.cx + seg.tx * (gap + w)
+    seg.cy = seg.cy + seg.ty * (gap + w)
+    seg.count = seg.count + 1
+    seg.width = (seg.width or 0) + gap + w
+    local u = projectPoint(px, py, pz)
+    seg.u = u or seg.u
+    if not seg.virtual then
+        Mod.lastSurface = { x = px, y = py, z = pz, nx = seg.nx, ny = seg.ny, u = seg.u }
+    end
+    t.wordBoxes[i].p = {
+        x = px,
+        y = py,
+        z = pz,
+        tx = seg.tx,
+        ty = seg.ty,
+        nx = seg.nx,
+        ny = seg.ny,
+        letter = seg.letter,
+        half = w * 0.5,
+        virtual = seg.virtual,
+        seg = seg,
+        at = Mod.clock,
+    }
+end
+
+local function placementFloat(cam, chorus)
+    local pitch = cam.pitch
     local lead = math.min(LEAD_MAX, (Mod.speed or 0) * LEAD)
     local jitter = (math.random() - 0.5) * 1.2
     if pitch < LOOK_DOWN then
-        local d = math.max(2.5, math.min(9, EYE / -pitch))
+        local d = clamp(EYE / -pitch, 2.5, 9)
         local r = (math.random() - 0.5) * 2.4
         return {
             x = cam.x + cam.fx * (d + lead) + cam.rx * r,
@@ -608,14 +782,11 @@ local function spawn(text, chorus)
     if not cam then
         return
     end
-    local words = splitWords(text)
-    local where = placement(cam, chorus, words)
+    local where = placementFloat(cam, chorus)
     clearAll()
     local t = {
         text = text,
-        words = words,
-        rows = where.rows,
-        halfWidth = where.halfWidth,
+        words = splitWords(text),
         chorus = chorus,
         born = Mod.clock,
         sung = -1,
@@ -623,17 +794,23 @@ local function spawn(text, chorus)
         y = where.y,
         z = where.z,
         world = where.world,
-        wall = where.wall,
-        nx = where.nx,
-        ny = where.ny,
-        tx = where.tx,
-        ty = where.ty,
-        letter = where.letter,
+        revealAt = {},
+        wordK = {},
     }
-    local ok, built = pcall(t.wall and buildWallInk or buildInk, t)
+    local builder = buildWordInk
+    t.wordMode = true
+    if not Mod.walls then
+        builder = buildFloatInk
+        t.wordMode = false
+    end
+    local ok, built = pcall(builder, t)
     t.ink = ok and built
     if not ok then
         Mod.status = "texte du jeu indisponible : " .. tostring(built)
+        t.wordBoxes = nil
+    end
+    if not t.ink then
+        t.wordMode = false
     end
     Mod.renderer = t.ink and "textes du jeu" or "ImGui (secours)"
     table.insert(Mod.texts, t)
@@ -693,28 +870,6 @@ local function poll()
     end
 end
 
-local function projectPoint(x, y, z)
-    local p
-    local ok = pcall(function()
-        p = Game.GetCameraSystem():ProjectPoint(Vector4.new(x, y, z, 1))
-    end)
-    if not ok or not p then
-        return nil
-    end
-    local sy = Mod.flipY and p.y or -p.y
-    return (p.x + 1) * 0.5, (sy + 1) * 0.5
-end
-
-local function project(t)
-    return projectPoint(t.x, t.y, t.z)
-end
-
-local function pointInFront(x, y, cam)
-    local dx, dy = x - cam.x, y - cam.y
-    local flat = math.sqrt(dx * dx + dy * dy)
-    return flat > 0.3 and (dx * cam.fx + dy * cam.fy) / flat > 0.1
-end
-
 local function inFront(t, cam)
     local dx, dy, dz = t.x - cam.x, t.y - cam.y, t.z - cam.z
     local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -744,7 +899,7 @@ local function litWords(t)
 end
 
 local function scaleOf(t, dist)
-    return math.max(0.2, math.min(2.5, Mod.size * (t.world or 1) * 7 / math.max(dist, 1)))
+    return clamp(Mod.size * (t.world or 1) * 7 / math.max(dist, 1), 0.2, 2.5)
 end
 
 local function hudSize(root)
@@ -762,7 +917,15 @@ local function hudSize(root)
     return 1080 * dw / dh, 1080, "supposée"
 end
 
-local function revealWords(t)
+local function fitScreen(t, sx, sy, vw, vh)
+    local fs = fontSizeOf(t)
+    local width = #t.text * fs * 0.5 * sx
+    local height = fs * sy
+    local k = math.min(1, MAX_WIDTH * vw / math.max(width, 1), MAX_HEIGHT * vh / math.max(height, 1))
+    return sx * k, sy * k
+end
+
+local function revealFloat(t)
     local lit = litWords(t)
     for i, cell in ipairs(t.cells) do
         if i <= lit and not t.revealAt[i] then
@@ -786,18 +949,6 @@ local function revealWords(t)
     end
 end
 
-local function fontSizeOf(t)
-    return t.chorus and CHORUS_FONT or BASE_FONT
-end
-
-local function fitScreen(t, sx, sy, vw, vh)
-    local fs = fontSizeOf(t)
-    local width = #t.text * fs * 0.5 * sx
-    local height = fs * sy
-    local k = math.min(1, MAX_WIDTH * vw / math.max(width, 1), MAX_HEIGHT * vh / math.max(height, 1))
-    return sx * k, sy * k
-end
-
 local function setGlowSpread(t, s)
     if t.glowScale and math.abs(t.glowScale - s) / s < 0.06 then
         return
@@ -809,14 +960,20 @@ local function setGlowSpread(t, s)
     end
 end
 
-local function wallFrame(t, cam, px, py, pz, vw, vh, m)
-    if not pointInFront(px, py, cam) then
+local function wordFrame(p, cam, vw, vh, m)
+    if not pointInFront(p.x, p.y, cam) then
         return nil
     end
+    if not p.virtual then
+        local toCam = (cam.x - p.x) * p.nx + (cam.y - p.y) * p.ny
+        if toCam <= 0.2 then
+            return nil
+        end
+    end
     local step = 0.25
-    local u0, v0 = projectPoint(px, py, pz)
-    local u1, v1 = projectPoint(px + t.tx * step, py + t.ty * step, pz)
-    local u2, v2 = projectPoint(px, py, pz + step)
+    local u0, v0 = projectPoint(p.x, p.y, p.z)
+    local u1, v1 = projectPoint(p.x + p.tx * step, p.y + p.ty * step, p.z)
+    local u2, v2 = projectPoint(p.x, p.y, p.z + step)
     if not u0 or not u1 or not u2 then
         return nil
     end
@@ -832,100 +989,46 @@ local function wallFrame(t, cam, px, py, pz, vw, vh, m)
     return u0, v0, sx, sy, angle
 end
 
-local function layoutWall(t, widths, space)
-    t.wordPos = {}
-    local rows = t.rows or { {} }
-    for r, row in ipairs(rows) do
-        local cursor = -rowWidth(row, widths, space) * 0.5
-        local rz = ((#rows - 1) * 0.5 - (r - 1)) * ROW_GAP * t.letter
-        for k, i in ipairs(row) do
-            if k > 1 then
-                cursor = cursor + space
-            end
-            t.wordPos[i] = { s = cursor + widths[i] * 0.5, z = rz }
-            cursor = cursor + widths[i]
-        end
-    end
-end
-
-local function measureWords(t)
-    local fs = fontSizeOf(t)
-    local widths = {}
-    for i, wb in ipairs(t.wordBoxes) do
-        local ok, size = pcall(function()
-            return wb.main:GetDesiredSize()
-        end)
-        if not ok or not size or not size.X or size.X < 1 then
-            return false
-        end
-        widths[i] = size.X * t.letter / fs
-    end
-    layoutWall(t, widths, t.letter * SPACE_EM)
-    return true
-end
-
-local function hideWall(t)
-    for _, wb in ipairs(t.wordBoxes) do
-        wb.box:SetVisible(false)
-    end
-end
-
-local function updateWallInk(t, cam)
-    if not t.wordPos then
-        local widths, space = wordWidths(t.words, t.letter)
-        layoutWall(t, widths, space)
-    end
-    if not t.measured and Mod.clock - t.born > 0.05 then
-        t.measured = measureWords(t) or Mod.clock - t.born > 1
-    end
+local function updateWords(t, cam)
     local a = alphaOf(t)
-    local toCam = (cam.x - t.x) * t.nx + (cam.y - t.y) * t.ny
-    if a <= 0.01 or toCam <= 0.2 then
-        hideWall(t)
-        return
-    end
     local vw, vh, how = hudSize(t.root)
     Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
-    local m = t.letter * Mod.size / fontSizeOf(t)
     local lit = litWords(t)
+    local fs = fontSizeOf(t)
     for i, wb in ipairs(t.wordBoxes) do
-        if i <= lit and not t.revealAt[i] then
-            t.revealAt[i] = Mod.clock
+        if i <= lit and not wb.p and not t.dying then
+            placeWord(t, i, cam)
         end
-        local r = t.revealAt[i]
-        local k = r and math.min(1, (Mod.clock - r) / WORD_FADE) or 0
-        local e = 1 - (1 - k) ^ 3
-        local pos = t.wordPos[i]
-        local px = t.x + t.tx * pos.s * Mod.size
-        local py = t.y + t.ty * pos.s * Mod.size
-        local pz = t.z + pos.z * Mod.size
-        local u, v, sx, sy, angle = wallFrame(t, cam, px, py, pz, vw, vh, m)
-        if e <= 0.01 or not u or sx < 0.04 then
+        local p = wb.p
+        if not p or a <= 0.01 then
             wb.box:SetVisible(false)
         else
-            local pop = 1 + TAG_POP * (1 - e)
-            wb.box:SetVisible(true)
-            wb.box:SetOpacity(a)
-            wb.box:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale))
-            wb.box:SetRotation(angle)
-            wb.box:SetScale(vec2(sx * pop, sy * pop))
-            wb.main:SetOpacity(e)
-            local s = math.max(0.05, (sx + sy) * 0.5 * pop)
-            local flash = 1 + 1.5 * (1 - e)
-            for gi, g in ipairs(wb.glows) do
-                local o = GLOW[gi]
-                g:SetTranslation(vec2(o[1] / s, o[2] / s))
-                g:SetOpacity(math.min(1, e * Mod.glow * o[3] * flash))
+            local k = math.min(1, (Mod.clock - p.at) / WORD_FADE)
+            local e = 1 - (1 - k) ^ 3
+            local u, v, sx, sy, angle = wordFrame(p, cam, vw, vh, p.letter / fs)
+            if not u or sx < 0.04 then
+                wb.box:SetVisible(false)
+            else
+                local pop = 1 + TAG_POP * (1 - e)
+                wb.box:SetVisible(true)
+                wb.box:SetOpacity(a)
+                wb.box:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale))
+                wb.box:SetRotation(angle)
+                wb.box:SetScale(vec2(sx * pop, sy * pop))
+                wb.main:SetOpacity(e)
+                local s = math.max(0.05, (sx + sy) * 0.5 * pop)
+                local flash = 1 + 1.5 * (1 - e)
+                for gi, g in ipairs(wb.glows) do
+                    local o = GLOW[gi]
+                    g:SetTranslation(vec2(o[1] / s, o[2] / s))
+                    g:SetOpacity(math.min(1, e * Mod.glow * o[3] * flash))
+                end
             end
         end
     end
 end
 
-local function updateInk(t, cam)
-    if t.wordBoxes then
-        updateWallInk(t, cam)
-        return
-    end
+local function updateFloat(t, cam)
     local a = alphaOf(t)
     if a <= 0.01 then
         t.box:SetVisible(false)
@@ -936,7 +1039,7 @@ local function updateInk(t, cam)
     local u, v, sx, sy
     local front, dist = inFront(t, cam)
     if front then
-        u, v = project(t)
+        u, v = projectPoint(t.x, t.y, t.z)
         sx = scaleOf(t, dist)
         sy = sx
     end
@@ -951,7 +1054,15 @@ local function updateInk(t, cam)
     t.box:SetRotation(0)
     t.box:SetScale(vec2(sx, sy))
     setGlowSpread(t, math.max(0.05, (sx + sy) * 0.5))
-    revealWords(t)
+    revealFloat(t)
+end
+
+local function updateInk(t, cam)
+    if t.wordBoxes then
+        updateWords(t, cam)
+    else
+        updateFloat(t, cam)
+    end
 end
 
 local FLAGS = 0
@@ -965,7 +1076,7 @@ local function drawImGui(i, t, cam)
     if not front then
         return
     end
-    local u, v = project(t)
+    local u, v = projectPoint(t.x, t.y, t.z)
     if not u then
         return
     end
@@ -1025,7 +1136,7 @@ registerForEvent("onUpdate", function(dt)
     local kept = {}
     for _, t in ipairs(Mod.texts) do
         if not t.dying or Mod.clock - t.dying < FADE_OUT then
-            if not t.wall then
+            if not t.wordMode then
                 t.z = t.z + 0.15 * dt
             end
             kept[#kept + 1] = t
@@ -1041,6 +1152,9 @@ registerForEvent("onUpdate", function(dt)
     if not cam then
         return
     end
+    if Mod.walls then
+        pcall(scanStep, cam, SCAN_PER_FRAME)
+    end
     for _, t in ipairs(Mod.texts) do
         if t.ink and t.box then
             local ok, err = pcall(updateInk, t, cam)
@@ -1048,6 +1162,7 @@ registerForEvent("onUpdate", function(dt)
                 Mod.status = "erreur d'affichage : " .. tostring(err)
                 dropInk(t)
                 t.ink = false
+                t.wordMode = false
             end
         end
     end
@@ -1059,10 +1174,15 @@ registerForEvent("onDraw", function()
             ImGui.Text(Mod.status)
             ImGui.Text("Rendu : " .. Mod.renderer)
             ImGui.Text("HUD : " .. Mod.hud)
-            ImGui.Text("Murs : " .. Mod.wallInfo)
+            local fresh = 0
+            for _, h in pairs(Mod.hits) do
+                if Mod.clock - h.at <= SCAN_FRESH then
+                    fresh = fresh + 1
+                end
+            end
+            ImGui.Text("Murs : " .. Mod.wallInfo .. " (" .. fresh .. " surfaces autour)")
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
-            Mod.walls = ImGui.Checkbox("Coller sur les murs", Mod.walls)
-            Mod.rotFlip = ImGui.Checkbox("Inverser l'inclinaison sur les murs", Mod.rotFlip)
+            Mod.walls = ImGui.Checkbox("Taguer sur les murs", Mod.walls)
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
             Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
             Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
@@ -1074,9 +1194,10 @@ registerForEvent("onDraw", function()
                 end
                 ImGui.EndCombo()
             end
+            Mod.rotFlip = ImGui.Checkbox("Inverser l'inclinaison sur les murs", Mod.rotFlip)
             Mod.flipY = ImGui.Checkbox("Inverser la hauteur", Mod.flipY)
             if ImGui.Button("Tester une ligne") then
-                spawn("Monte le son encore une fois", false)
+                spawn("Monte le son encore une fois ce soir", false)
             end
             ImGui.SameLine()
             if ImGui.Button("Tester un refrain") then
