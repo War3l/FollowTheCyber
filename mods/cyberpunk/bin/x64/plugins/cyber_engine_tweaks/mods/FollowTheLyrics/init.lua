@@ -5,7 +5,8 @@ local FADE_IN = 0.35
 local FADE_OUT = 0.9
 local MAX_TEXTS = 4
 local WORD_PACE = 0.28
-local DIM = 0.3
+local WORD_FADE = 0.32
+local WORD_RISE = 16
 local BASE_FONT = 64
 local CHORUS_FONT = 104
 
@@ -14,12 +15,22 @@ local FONTS = {
     { name = "Orbitron", path = "base\\gameplay\\gui\\fonts\\orbitron\\orbitron.inkfontfamily", style = "Bold" },
 }
 
-local GLOW = { { -3, 0 }, { 3, 0 }, { 0, -3 }, { 0, 3 }, { -2, -2 }, { 2, 2 } }
+local GLOW = {}
+for i = 0, 5 do
+    local a = i * math.pi / 3
+    GLOW[#GLOW + 1] = { math.cos(a) * 4, math.sin(a) * 4, 1.0 }
+end
+for i = 0, 7 do
+    local a = (i + 0.5) * math.pi / 4
+    GLOW[#GLOW + 1] = { math.cos(a) * 11, math.sin(a) * 11, 0.45 }
+end
 
 local Mod = {
     enabled = true,
     size = 1.0,
-    glow = 0.22,
+    glow = 0.12,
+    posScale = 1.0,
+    hud = "?",
     font = 1,
     flipY = false,
     texts = {},
@@ -101,7 +112,7 @@ local function buildInk(t)
         return false
     end
     local box = inkCanvas.new()
-    box:SetAnchor(inkEAnchor.TopLeft)
+    box:SetAnchor(inkEAnchor.Centered)
     box:SetAnchorPoint(vec2(0.5, 0.5))
     box:SetOpacity(0)
     local size = t.chorus and CHORUS_FONT or BASE_FONT
@@ -110,11 +121,18 @@ local function buildInk(t)
         local panel, cells = makeLayer(t.words, size, true)
         panel:SetTranslation(vec2(o[1], o[2]))
         panel:Reparent(box, -1)
-        t.glowLayers[#t.glowLayers + 1] = cells
+        for _, cell in ipairs(cells) do
+            cell:SetOpacity(0)
+        end
+        t.glowLayers[#t.glowLayers + 1] = { cells = cells, weight = o[3] }
     end
     local panel, cells = makeLayer(t.words, size, false)
     panel:Reparent(box, -1)
+    for _, cell in ipairs(cells) do
+        cell:SetOpacity(0)
+    end
     t.cells = cells
+    t.revealAt, t.wordK = {}, {}
     box:Reparent(root, -1)
     t.box, t.root = box, root
     return true
@@ -304,6 +322,45 @@ local function scaleOf(t, dist)
     return math.max(0.3, math.min(top, Mod.size * 7 / math.max(dist, 1)))
 end
 
+local function hudSize(root)
+    local w, h
+    pcall(function()
+        local s = root:GetSize()
+        if s and s.X and s.Y and s.X > 100 and s.Y > 100 then
+            w, h = s.X, s.Y
+        end
+    end)
+    if w then
+        return w, h, "mesurée"
+    end
+    local dw, dh = GetDisplayResolution()
+    return 2160 * dw / dh, 2160, "supposée"
+end
+
+local function revealWords(t)
+    local lit = litWords(t)
+    for i, cell in ipairs(t.cells) do
+        if i <= lit and not t.revealAt[i] then
+            t.revealAt[i] = Mod.clock
+        end
+        local r = t.revealAt[i]
+        local k = r and math.min(1, (Mod.clock - r) / WORD_FADE) or 0
+        local e = 1 - (1 - k) ^ 3
+        local key = math.floor(e * 100) + Mod.glow * 1000
+        if key ~= t.wordK[i] then
+            t.wordK[i] = key
+            local lift = vec2(0, (1 - e) * WORD_RISE)
+            cell:SetOpacity(e)
+            cell:SetTranslation(lift)
+            for _, layer in ipairs(t.glowLayers) do
+                local g = layer.cells[i]
+                g:SetOpacity(e * Mod.glow * layer.weight)
+                g:SetTranslation(lift)
+            end
+        end
+    end
+end
+
 local function updateInk(t, cam)
     local a = alphaOf(t)
     local front, dist = inFront(t, cam)
@@ -312,26 +369,14 @@ local function updateInk(t, cam)
         t.box:SetVisible(false)
         return
     end
-    local w, h = GetDisplayResolution()
-    local vh = 2160
-    local vw = vh * w / h
+    local vw, vh, how = hudSize(t.root)
+    Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
     t.box:SetVisible(true)
     t.box:SetOpacity(a)
-    t.box:SetTranslation(vec2(u * vw, v * vh))
+    t.box:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale))
     local s = scaleOf(t, dist)
     t.box:SetScale(vec2(s, s))
-    local lit = litWords(t)
-    if lit ~= t.shownLit or Mod.glow ~= t.shownGlow then
-        t.shownLit, t.shownGlow = lit, Mod.glow
-        for i, cell in ipairs(t.cells) do
-            cell:SetOpacity(i <= lit and 1 or DIM)
-        end
-        for _, layer in ipairs(t.glowLayers) do
-            for i, cell in ipairs(layer) do
-                cell:SetOpacity(i <= lit and Mod.glow or 0)
-            end
-        end
-    end
+    revealWords(t)
 end
 
 local FLAGS = 0
@@ -432,9 +477,11 @@ registerForEvent("onDraw", function()
         if ImGui.Begin("FollowTheLyrics") then
             ImGui.Text(Mod.status)
             ImGui.Text("Rendu : " .. Mod.renderer)
+            ImGui.Text("HUD : " .. Mod.hud)
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
-            Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.6)
+            Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
+            Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
             if ImGui.BeginCombo("Police", FONTS[Mod.font].name) then
                 for i, f in ipairs(FONTS) do
                     if ImGui.Selectable(f.name, i == Mod.font) then
