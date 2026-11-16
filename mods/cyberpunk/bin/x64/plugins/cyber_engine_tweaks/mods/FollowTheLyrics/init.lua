@@ -16,20 +16,32 @@ local FONTS = {
 }
 
 local GLOW = {}
-for i = 0, 5 do
-    local a = i * math.pi / 3
-    GLOW[#GLOW + 1] = { math.cos(a) * 4, math.sin(a) * 4, 1.0 }
+for i = 0, 7 do
+    local a = i * math.pi / 4
+    GLOW[#GLOW + 1] = { math.cos(a) * 2.5, math.sin(a) * 2.5, 1.0 }
 end
 for i = 0, 7 do
     local a = (i + 0.5) * math.pi / 4
-    GLOW[#GLOW + 1] = { math.cos(a) * 11, math.sin(a) * 11, 0.45 }
+    GLOW[#GLOW + 1] = { math.cos(a) * 6, math.sin(a) * 6, 0.5 }
 end
+
+local WALL_LETTER = 0.75
+local WALL_CHORUS = 1.4
+local WALL_MIN = 2.5
+local WALL_MAX = 24
+local WALL_FAST = 12
+local MAX_WIDTH = 0.75
+local MAX_HEIGHT = 0.16
 
 local Mod = {
     enabled = true,
     size = 1.0,
-    glow = 0.12,
+    glow = 0.1,
     posScale = 1.0,
+    walls = true,
+    rotFlip = false,
+    side = 1,
+    wallInfo = "pas encore cherché",
     hud = "?",
     font = 1,
     flipY = false,
@@ -62,6 +74,10 @@ local FOLLOW_FULL = 4.5
 local LEAD = 0.75
 local LEAD_MAX = 35
 local TELEPORT = 60
+
+local atan2 = math.atan2 or function(y, x)
+    return math.atan(y, x)
+end
 
 local function vec2(x, y)
     return Vector2.new({ X = x, Y = y })
@@ -131,7 +147,7 @@ local function buildInk(t)
         for _, cell in ipairs(cells) do
             cell:SetOpacity(0)
         end
-        t.glowLayers[#t.glowLayers + 1] = { cells = cells, weight = o[3] }
+        t.glowLayers[#t.glowLayers + 1] = { cells = cells, weight = o[3], panel = panel }
     end
     local panel, cells = makeLayer(t.words, size, false)
     panel:Reparent(box, -1)
@@ -234,14 +250,97 @@ local function carry(dx, dy, dz)
         return
     end
     for _, t in ipairs(Mod.texts) do
-        t.x = t.x + dx * k
-        t.y = t.y + dy * k
-        t.z = t.z + dz * k
+        if not t.wall then
+            t.x = t.x + dx * k
+            t.y = t.y + dy * k
+            t.z = t.z + dz * k
+        end
     end
+end
+
+local function raycast(ax, ay, az, bx, by, bz)
+    local ok, hit, res = pcall(function()
+        return Game.GetSpatialQueriesSystem():SyncRaycastByCollisionGroup(
+            Vector4.new(ax, ay, az, 1),
+            Vector4.new(bx, by, bz, 1),
+            "Static",
+            false,
+            false
+        )
+    end)
+    if not ok then
+        Mod.wallInfo = "rayons indisponibles : " .. tostring(hit)
+        return nil
+    end
+    if not hit or not res or not res.position or not res.normal then
+        return nil
+    end
+    local p, n = res.position, res.normal
+    return { x = p.x, y = p.y, z = p.z, nx = n.x, ny = n.y, nz = n.z }
+end
+
+local function findWall(cam, chorus)
+    local speed = Mod.speed or 0
+    if speed > WALL_FAST then
+        Mod.wallInfo = "trop rapide, texte flottant"
+        return nil
+    end
+    local near = math.max(WALL_MIN, speed * 2.5)
+    local far = WALL_MAX + speed * 2
+    Mod.side = -Mod.side
+    local s = Mod.side
+    local angles = { 22 * s, 14 * s, 30 * s, -22 * s, -14 * s, -30 * s, 0 }
+    local aim = chorus and 2.2 or 0.4
+    local tried = 0
+    for _, deg in ipairs(angles) do
+        local a = math.rad(deg)
+        local c, sn = math.cos(a), math.sin(a)
+        local dx = cam.fx * c - cam.fy * sn
+        local dy = cam.fx * sn + cam.fy * c
+        local dz = aim / far
+        local hit = raycast(cam.x, cam.y, cam.z, cam.x + dx * far, cam.y + dy * far, cam.z + dz * far)
+        tried = tried + 1
+        if hit then
+            local hx, hy = hit.x - cam.x, hit.y - cam.y
+            local dist = math.sqrt(hx * hx + hy * hy)
+            local nflat = math.sqrt(hit.nx * hit.nx + hit.ny * hit.ny)
+            if dist >= near and dist <= far and math.abs(hit.nz) < 0.35 and nflat > 0.01 then
+                local nx, ny = hit.nx / nflat, hit.ny / nflat
+                if (-hx * nx - hy * ny) / dist > 0.3 then
+                    local tx, ty = -ny, nx
+                    if tx * cam.rx + ty * cam.ry < 0 then
+                        tx, ty = -tx, -ty
+                    end
+                    Mod.wallInfo = string.format("mur à %.0f m", dist)
+                    return {
+                        x = hit.x + nx * 0.06,
+                        y = hit.y + ny * 0.06,
+                        z = hit.z,
+                        wall = true,
+                        nx = nx,
+                        ny = ny,
+                        tx = tx,
+                        ty = ty,
+                        letter = chorus and WALL_CHORUS or WALL_LETTER,
+                    }
+                end
+            end
+        end
+    end
+    if not Mod.wallInfo:find("indisponibles") then
+        Mod.wallInfo = "aucun mur proche (" .. tried .. " rayons)"
+    end
+    return nil
 end
 
 local function placement(cam, chorus)
     local pitch = cam.pitch
+    if Mod.walls and pitch >= LOOK_DOWN and pitch <= LOOK_UP then
+        local wall = findWall(cam, chorus)
+        if wall then
+            return wall
+        end
+    end
     local lead = math.min(LEAD_MAX, (Mod.speed or 0) * LEAD)
     local jitter = (math.random() - 0.5) * 1.2
     if pitch < LOOK_DOWN then
@@ -262,7 +361,7 @@ local function placement(cam, chorus)
             x = cam.x + cam.fx * d + cam.rx * jitter * 4,
             y = cam.y + cam.fy * d + cam.ry * jitter * 4,
             z = cam.z + d * math.min(up, 2.5),
-            world = chorus and 5 or 3.5,
+            world = chorus and 3 or 2.2,
         }
     end
     Mod.spot = Mod.spot % #SPOTS + 1
@@ -301,6 +400,12 @@ local function spawn(text, chorus)
         y = where.y,
         z = where.z,
         world = where.world,
+        wall = where.wall,
+        nx = where.nx,
+        ny = where.ny,
+        tx = where.tx,
+        ty = where.ty,
+        letter = where.letter,
     }
     local ok, built = pcall(buildInk, t)
     t.ink = ok and built
@@ -365,16 +470,26 @@ local function poll()
     end
 end
 
-local function project(t)
+local function projectPoint(x, y, z)
     local p
     local ok = pcall(function()
-        p = Game.GetCameraSystem():ProjectPoint(Vector4.new(t.x, t.y, t.z, 1))
+        p = Game.GetCameraSystem():ProjectPoint(Vector4.new(x, y, z, 1))
     end)
     if not ok or not p then
         return nil
     end
     local sy = Mod.flipY and p.y or -p.y
     return (p.x + 1) * 0.5, (sy + 1) * 0.5
+end
+
+local function project(t)
+    return projectPoint(t.x, t.y, t.z)
+end
+
+local function pointInFront(x, y, cam)
+    local dx, dy = x - cam.x, y - cam.y
+    local flat = math.sqrt(dx * dx + dy * dy)
+    return flat > 0.3 and (dx * cam.fx + dy * cam.fy) / flat > 0.1
 end
 
 local function inFront(t, cam)
@@ -448,21 +563,86 @@ local function revealWords(t)
     end
 end
 
+local function fontSizeOf(t)
+    return t.chorus and CHORUS_FONT or BASE_FONT
+end
+
+local function fitScreen(t, sx, sy, vw, vh)
+    local fs = fontSizeOf(t)
+    local width = #t.text * fs * 0.5 * sx
+    local height = fs * sy
+    local k = math.min(1, MAX_WIDTH * vw / math.max(width, 1), MAX_HEIGHT * vh / math.max(height, 1))
+    return sx * k, sy * k
+end
+
+local function setGlowSpread(t, s)
+    if t.glowScale and math.abs(t.glowScale - s) / s < 0.06 then
+        return
+    end
+    t.glowScale = s
+    for i, layer in ipairs(t.glowLayers) do
+        local o = GLOW[i]
+        layer.panel:SetTranslation(vec2(o[1] / s, o[2] / s))
+    end
+end
+
+local function wallTransform(t, cam, vw, vh)
+    if not pointInFront(t.x, t.y, cam) then
+        return nil
+    end
+    local toCam = (cam.x - t.x) * t.nx + (cam.y - t.y) * t.ny
+    if toCam <= 0.2 then
+        return nil
+    end
+    local u0, v0 = projectPoint(t.x, t.y, t.z)
+    local u1, v1 = projectPoint(t.x + t.tx, t.y + t.ty, t.z)
+    local u2, v2 = projectPoint(t.x, t.y, t.z + 1)
+    if not u0 or not u1 or not u2 then
+        return nil
+    end
+    local ax, ay = (u1 - u0) * vw, (v1 - v0) * vh
+    local cx, cy = -(u2 - u0) * vw, -(v2 - v0) * vh
+    local la = math.sqrt(ax * ax + ay * ay)
+    if la < 0.001 or ax <= 0 then
+        return nil
+    end
+    local m = t.letter * Mod.size / fontSizeOf(t)
+    local sx = la * m
+    local sy = math.abs(ax * cy - ay * cx) / la * m
+    local angle = math.deg(atan2(ay, ax)) * (Mod.rotFlip and -1 or 1)
+    return u0, v0, sx, sy, angle
+end
+
 local function updateInk(t, cam)
     local a = alphaOf(t)
-    local front, dist = inFront(t, cam)
-    local u, v = project(t)
-    if a <= 0.01 or not front or not u then
+    if a <= 0.01 then
         t.box:SetVisible(false)
         return
     end
     local vw, vh, how = hudSize(t.root)
     Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
+    local u, v, sx, sy, angle
+    if t.wall then
+        u, v, sx, sy, angle = wallTransform(t, cam, vw, vh)
+    else
+        local front, dist = inFront(t, cam)
+        if front then
+            u, v = project(t)
+            sx = scaleOf(t, dist)
+            sy, angle = sx, 0
+        end
+    end
+    if not u or sx < 0.06 then
+        t.box:SetVisible(false)
+        return
+    end
+    sx, sy = fitScreen(t, sx, sy, vw, vh)
     t.box:SetVisible(true)
     t.box:SetOpacity(a)
     t.box:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale))
-    local s = scaleOf(t, dist)
-    t.box:SetScale(vec2(s, s))
+    t.box:SetRotation(angle)
+    t.box:SetScale(vec2(sx, sy))
+    setGlowSpread(t, math.max(0.05, (sx + sy) * 0.5))
     revealWords(t)
 end
 
@@ -537,7 +717,9 @@ registerForEvent("onUpdate", function(dt)
     local kept = {}
     for _, t in ipairs(Mod.texts) do
         if not t.dying or Mod.clock - t.dying < FADE_OUT then
-            t.z = t.z + 0.15 * dt
+            if not t.wall then
+                t.z = t.z + 0.15 * dt
+            end
             kept[#kept + 1] = t
         else
             dropInk(t)
@@ -569,7 +751,10 @@ registerForEvent("onDraw", function()
             ImGui.Text(Mod.status)
             ImGui.Text("Rendu : " .. Mod.renderer)
             ImGui.Text("HUD : " .. Mod.hud)
+            ImGui.Text("Murs : " .. Mod.wallInfo)
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
+            Mod.walls = ImGui.Checkbox("Coller sur les murs", Mod.walls)
+            Mod.rotFlip = ImGui.Checkbox("Inverser l'inclinaison sur les murs", Mod.rotFlip)
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
             Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
             Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
