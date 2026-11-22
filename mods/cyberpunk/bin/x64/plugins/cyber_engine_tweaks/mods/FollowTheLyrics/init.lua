@@ -2051,7 +2051,7 @@ local function spawn(text, chorus)
     if t.tagMode then
         t.airFirst = Mod.show ~= "walls" and (t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR))
     end
-    Mod.renderer = t.tagMode and "lettres posées dans le monde" or (t.ink and "textes du jeu" or "ImGui (secours)")
+    Mod.renderer = t.tagMode and "lettres posées dans le monde" or (t.ink and "textes du jeu" or "rien (erreur)")
     table.insert(Mod.texts, t)
     while #Mod.texts > MAX_TEXTS do
         dropInk(table.remove(Mod.texts, 1))
@@ -3348,8 +3348,6 @@ local function updateSkyMsg(cam)
     end
 end
 
-local FLAGS = 0
-
 function F.flag(v)
     return v and "1" or "0"
 end
@@ -3644,41 +3642,8 @@ function F.tick(dt)
     end
 end
 
-local function drawImGui(i, t, cam)
-    local a = alphaOf(t)
-    if a <= 0.01 then
-        return
-    end
-    local front, dist = inFront(t, cam)
-    if not front then
-        return
-    end
-    local u, v = projectPoint(t.x, t.y, t.z)
-    if not u then
-        return
-    end
-    local w, h = GetDisplayResolution()
-    local scale = scaleOf(t, dist) * (t.chorus and 3.5 or 2.4)
-    ImGui.SetNextWindowPos(u * w, v * h, ImGuiCond.Always, 0.5, 0.5)
-    if ImGui.Begin("##ftl" .. i, FLAGS) then
-        ImGui.SetWindowFontScale(scale)
-        ImGui.TextColored(1, 1, 1, a, t.text)
-    end
-    ImGui.End()
-end
-
 registerForEvent("onInit", function()
     math.randomseed(os.time())
-    FLAGS = ImGuiWindowFlags.NoTitleBar
-        + ImGuiWindowFlags.NoResize
-        + ImGuiWindowFlags.NoMove
-        + ImGuiWindowFlags.NoScrollbar
-        + ImGuiWindowFlags.NoBackground
-        + ImGuiWindowFlags.NoInputs
-        + ImGuiWindowFlags.AlwaysAutoResize
-        + ImGuiWindowFlags.NoSavedSettings
-        + ImGuiWindowFlags.NoFocusOnAppearing
-        + ImGuiWindowFlags.NoNav
     pcall(function()
         local f = io.open(K.VERSION, "r")
         if f then
@@ -3895,18 +3860,6 @@ registerForEvent("onDraw", function()
             end
         end
         ImGui.End()
-    end
-    if not Mod.enabled then
-        return
-    end
-    local cam
-    for i, t in ipairs(Mod.texts) do
-        if not t.ink then
-            cam = cam or cameraBasis()
-            if cam then
-                pcall(drawImGui, i, t, cam)
-            end
-        end
     end
 end)
 

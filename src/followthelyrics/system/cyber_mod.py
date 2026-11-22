@@ -295,6 +295,12 @@ class CyberLink:
     def connected(self):
         return self.state is not None and self.age <= STATE_FRESH
 
+    def hides_overlay(self, exe_path):
+        return (
+            self.connected()
+            or cyber_install.root_from_exe(exe_path) is not None
+        )
+
     def poll(self):
         folder = self.bridge.folder
         if folder is not None and str(folder) != self.cfg.get("cyber_dir"):

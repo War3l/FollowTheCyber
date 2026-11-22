@@ -163,6 +163,17 @@ def test_missing_codeware_or_archive_is_reported(tmp_path):
         assert link.missing() == missing
 
 
+def test_overlay_hides_over_the_game_even_without_the_mod(tmp_path):
+    link, _cfg = make_link(tmp_path)
+    root = make_game(tmp_path)
+    exe = str(root.joinpath(*cyber_install.EXE_REL))
+    assert not link.connected()
+    assert link.hides_overlay(exe)
+    assert link.hides_overlay(exe.upper())
+    assert not link.hides_overlay("C:/Program Files/Spotify/Spotify.exe")
+    assert not link.hides_overlay("")
+
+
 def test_report_holds_the_summary_and_mod_files(tmp_path):
     link, _cfg = make_link(tmp_path)
     link.choose(str(make_game(tmp_path)))
