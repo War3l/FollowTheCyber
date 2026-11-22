@@ -76,7 +76,7 @@ local AHEAD_TIME = 1.0
 local SURF_NEAR = 2.5
 local SURF_FAR = 30
 local SURF_IDEAL = 9
-local LETTER_PER_M = 0.045
+local LETTER_PER_M = 0.034
 local LETTER_MIN = 0.16
 local LETTER_MAX = 2.0
 local CHORUS_BOOST = 1.5
@@ -137,10 +137,11 @@ local K = {
     AIR_SWAP = 0.22,
     AIR_ARRIVE = 0.35,
     MIX_AIR = 0.4,
-    BIG_W = 4,
-    BIG_W_PER_M = 0.2,
-    BIG_H = 2.2,
-    BIG_H_PER_M = 0.08,
+    BIG_W = 2.2,
+    BIG_W_PER_M = 0.1,
+    BIG_H = 1.2,
+    BIG_H_PER_M = 0.045,
+    READ_MIN = 0.02,
     PRELOAD_DEPTH = 60,
     PRELOAD_MOVE = 600,
     PRELOAD_EVERY = 2,
@@ -273,7 +274,7 @@ for i = 0, 5 do
     local a = i * math.pi / 3
     AIR_GLOW[#AIR_GLOW + 1] = { math.cos(a) * 3, math.sin(a) * 3, 1.0 }
 end
-local SHRINK = { 1, 0.8 }
+local SHRINK = { 1, 0.75, 0.55 }
 local TAG_SCAN = 60
 local SPREAD_CAP = 8
 
@@ -1323,7 +1324,8 @@ local function startSegment(t, i, cam)
                 if t.tagMode then
                     letter, cell = snapLetter(letter)
                 end
-                if cell == nil or cell ~= lastCell then
+                local readable = n == 1 or letter >= c.dist * K.READ_MIN
+                if readable and (cell == nil or cell ~= lastCell) then
                     lastCell = cell
                     local seg = newSegment(f, letter, false)
                     seg.cell = cell
@@ -1735,6 +1737,9 @@ local function placeAir(cam, air)
 end
 
 local function startAir(t, i, cam)
+    if Mod.show == "walls" then
+        return false
+    end
     local words = {}
     for k = i, #t.words do
         words[#words + 1] = t.words[k]
