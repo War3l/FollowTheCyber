@@ -208,6 +208,7 @@ local K = {
     FAKE_FLAT = 10000,
     CONTROL = "control.txt",
     STATE = "state.txt",
+    VERSION = "version.txt",
     CONTROL_EVERY = 0.25,
     STATE_EVERY = 0.5,
     RADIO_EVERY = 1.0,
@@ -304,6 +305,8 @@ local Mod = {
     flipY = false,
     openMode = "air",
     skyStyle = "kinetic",
+    dev = false,
+    version = "",
     radio = true,
     radioInfo = "pas encore regardé",
     texts = {},
@@ -3349,6 +3352,9 @@ function F.readControl()
     if c.radio then
         Mod.radio = c.radio == "1"
     end
+    if c.dev then
+        Mod.dev = c.dev == "1"
+    end
 end
 
 function F.nameText(n)
@@ -3458,6 +3464,7 @@ function F.writeState()
     local t = current()
     local rows = {
         "rev=" .. F.oneLine(Mod.ctlRev or ""),
+        "version=" .. F.oneLine(Mod.version),
         "status=" .. F.oneLine(Mod.status),
         "renderer=" .. F.oneLine(Mod.renderer),
         "hud=" .. F.oneLine(Mod.hud),
@@ -3561,7 +3568,14 @@ registerForEvent("onInit", function()
         + ImGuiWindowFlags.NoSavedSettings
         + ImGuiWindowFlags.NoFocusOnAppearing
         + ImGuiWindowFlags.NoNav
-    print("[FollowTheLyrics] mod chargé")
+    pcall(function()
+        local f = io.open(K.VERSION, "r")
+        if f then
+            Mod.version = (f:read("*l") or ""):gsub("%s+", "")
+            f:close()
+        end
+    end)
+    print("[FollowTheLyrics] mod chargé " .. Mod.version)
 end)
 
 registerForEvent("onShutdown", function()
@@ -3671,6 +3685,7 @@ registerForEvent("onDraw", function()
     if Mod.overlay then
         if ImGui.Begin("FollowTheLyrics") then
             ImGui.Text(Mod.status)
+            if Mod.dev then
             ImGui.Text("Rendu : " .. Mod.renderer)
             ImGui.Text("HUD : " .. Mod.hud)
             local fresh = 0
@@ -3696,6 +3711,7 @@ registerForEvent("onDraw", function()
                 Mod.inCar and " (voiture)" or "",
                 #bad > 0 and table.concat(bad, ", ") or "aucun"
             ))
+            end
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
             Mod.walls = ImGui.Checkbox("Taguer sur les murs", Mod.walls)
             local openNames = { air = "Textes dans les airs", fake = "Faux murs", sky = "Lettres 3D dans le ciel" }
@@ -3724,7 +3740,9 @@ registerForEvent("onDraw", function()
             ImGui.Text("Radio : " .. tostring(Mod.radioInfo))
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
             Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
-            Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
+            if Mod.dev then
+                Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
+            end
             if ImGui.BeginCombo("Police", FONTS[Mod.font].name) then
                 for i, f in ipairs(FONTS) do
                     if ImGui.Selectable(f.name, i == Mod.font) then
@@ -3733,17 +3751,21 @@ registerForEvent("onDraw", function()
                 end
                 ImGui.EndCombo()
             end
-            Mod.rotFlip = ImGui.Checkbox("Inverser l'inclinaison sur les murs", Mod.rotFlip)
-            Mod.flipY = ImGui.Checkbox("Inverser la hauteur", Mod.flipY)
-            if ImGui.Button("Tester une ligne") then
+            if Mod.dev then
+                Mod.rotFlip = ImGui.Checkbox("Inverser l'inclinaison sur les murs", Mod.rotFlip)
+                Mod.flipY = ImGui.Checkbox("Inverser la hauteur", Mod.flipY)
+            end
+            if ImGui.Button(Mod.dev and "Tester une ligne" or "Vérifier que ça marche") then
                 spawn("Monte le son encore une fois ce soir", false)
             end
-            ImGui.SameLine()
-            if ImGui.Button("Tester un refrain") then
-                spawn("Encore une fois", true)
-            end
-            if ImGui.Button("Tester un message dans le ciel") then
-                pcall(skyWrite, "Monte le son encore une fois, toute la ville nous entend ce soir")
+            if Mod.dev then
+                ImGui.SameLine()
+                if ImGui.Button("Tester un refrain") then
+                    spawn("Encore une fois", true)
+                end
+                if ImGui.Button("Tester un message dans le ciel") then
+                    pcall(skyWrite, "Monte le son encore une fois, toute la ville nous entend ce soir")
+                end
             end
             ImGui.Separator()
             if GLYPHS then
@@ -3757,9 +3779,11 @@ registerForEvent("onDraw", function()
                     ImGui.EndCombo()
                 end
             end
-            ImGui.Text(string.format("Tags : %s | %d lettres posées, %d en attente", Mod.tagInfo, Mod.tagLive, #Mod.tagQueue))
-            if ImGui.Button("Effacer les tags") then
-                clearTags()
+            if Mod.dev then
+                ImGui.Text(string.format("Tags : %s | %d lettres posées, %d en attente", Mod.tagInfo, Mod.tagLive, #Mod.tagQueue))
+                if ImGui.Button("Effacer les tags") then
+                    clearTags()
+                end
             end
         end
         ImGui.End()

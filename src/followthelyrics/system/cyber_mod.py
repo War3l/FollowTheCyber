@@ -1,9 +1,11 @@
 import contextlib
 import os
 import time
+from pathlib import Path
 
 from followthelyrics.config import settings
 from followthelyrics.playback import track
+from followthelyrics.system import cyber_install
 
 RADIO_APP = "cyberpunk-radio"
 STATE_FRESH = 3.0
@@ -40,6 +42,10 @@ RADIO_OFFSET = (-15.0, 15.0)
 
 def enabled():
     return settings.CYBER or bool(os.environ.get("FTL_CYBER"))
+
+
+def dev():
+    return settings.CYBER_DEV or bool(os.environ.get("FTL_DEV"))
 
 
 def clean(values):
@@ -84,9 +90,9 @@ def differs(cfg_values, state_values):
     return changed
 
 
-def control_rows(values, rev, cmd=""):
+def control_rows(values, rev, cmd="", dev_mode=False):
     v = clean(values)
-    rows = [f"rev={rev}", f"cmd={cmd}"]
+    rows = [f"rev={rev}", f"cmd={cmd}", f"dev={'1' if dev_mode else '0'}"]
     rows.extend(f"{key}={'1' if v[key] else '0'}" for key in TOGGLES)
     rows.extend(f"{key}={v[key]}" for key in CHOICES)
     rows.append(f"size={v['size']:.2f}")
@@ -158,12 +164,17 @@ def clean_offset(value):
 class CyberLink:
     EDIT_HOLD = 1.5
     RESEND = 1.0
+    RETRY = 15.0
 
-    def __init__(self, cfg, bridge, save, clock=time.monotonic):
+    def __init__(self, cfg, bridge, save, clock=time.monotonic, bundle=None):
         self.cfg = cfg
         self.bridge = bridge
         self.save = save
         self.clock = clock
+        self.dev = dev()
+        self.bundle = bundle
+        self.install = None
+        self.tried = {}
         cfg["cyber_mod"] = clean(cfg.get("cyber_mod"))
         cfg["cyber_radio_offset"] = clean_offset(cfg.get("cyber_radio_offset"))
         self.rev = int(time.time()) % 1_000_000
@@ -177,7 +188,52 @@ class CyberLink:
         self.radio = RadioFeed(clock)
         self.radio.offset = cfg["cyber_radio_offset"]
         self.radio.active = cfg["cyber_mod"]["radio"]
+        root = cyber_install.root_from_mod_dir(cfg.get("cyber_dir"))
+        if cyber_install.is_game_root(root):
+            self.set_up(root)
         bridge.attach_folder(cfg.get("cyber_dir"))
+
+    def set_up(self, root, force=False):
+        root = Path(root)
+        now = self.clock()
+        if root in self.tried and not force:
+            locked = (
+                self.install is not None and self.install.status == "locked"
+            )
+            if not locked or now - self.tried[root] < self.RETRY:
+                return self.install
+        self.tried[root] = now
+        try:
+            self.install = cyber_install.install(root, self.bundle)
+        except OSError:
+            self.install = cyber_install.Result("failed", root)
+        if self.install.ok or self.install.status == "locked":
+            mod = cyber_install.mod_dir(root)
+            if self.bridge.attach_folder(mod, force=force):
+                self.sent_folder = None
+        return self.install
+
+    def prepare(self, exe_path):
+        root = cyber_install.root_from_exe(exe_path)
+        if root is not None and cyber_install.is_game_root(root):
+            self.set_up(root)
+
+    def choose(self, path):
+        root = Path(path)
+        for cand in (root, *root.parents):
+            if cyber_install.is_game_root(cand):
+                return self.set_up(cand, force=True)
+        self.install = cyber_install.Result("not_game", root)
+        return self.install
+
+    def outdated(self):
+        if (
+            not self.connected()
+            or self.install is None
+            or not self.install.version
+        ):
+            return False
+        return (self.state or {}).get("version", "") != self.install.version
 
     @property
     def values(self):
@@ -208,7 +264,7 @@ class CyberLink:
 
     def send(self):
         return self.bridge.write_control(
-            control_rows(self.values, self.rev, self.cmd)
+            control_rows(self.values, self.rev, self.cmd, self.dev)
         )
 
     def connected(self):
@@ -227,6 +283,9 @@ class CyberLink:
         self.state, self.age = state, age
         self.radio.update(state, age)
         if not self.connected():
+            inst = self.install
+            if inst is not None and inst.status == "locked" and inst.root:
+                self.set_up(inst.root)
             return
         now = self.clock()
         if state.get("rev") != str(self.rev):

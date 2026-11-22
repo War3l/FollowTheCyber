@@ -438,6 +438,8 @@ class App:
             self.profiles = games.load_profiles()
             self.overlay.profile_key = None
         fg = self.desktop.foreground.current()
+        if self.cyber is not None:
+            self.cyber.prepare(fg.path)
         self.game_bridge.attach(fg.path)
         in_game = self.game_bridge.handles(fg.path)
         if in_game != self.overlay.in_game:

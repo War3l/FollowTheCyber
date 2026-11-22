@@ -1,4 +1,5 @@
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -14,7 +15,14 @@ from followthelyrics.ui import widgets
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(HERE, "src", "followthelyrics")
-NAME = "FollowTheLyrics"
+CYBER = "--cyber" in sys.argv[1:]
+NAME = "FollowTheCyber" if CYBER else "FollowTheLyrics"
+CYBER_MOD = os.path.join(HERE, "mods", "cyberpunk")
+CYBER_FILES = (
+    "bin/x64/plugins/cyber_engine_tweaks/mods/FollowTheLyrics/init.lua",
+    "bin/x64/plugins/cyber_engine_tweaks/mods/FollowTheLyrics/glyphs.lua",
+    "archive/pc/mod/FollowTheCyber.archive",
+)
 WINDOWS = sys.platform == "win32"
 EXE = NAME + ".exe" if WINDOWS else NAME
 
@@ -215,6 +223,15 @@ def main():
         f"{os.path.join('followthelyrics', 'fonts')}",
     ]
     cmd += windows_options(work) if WINDOWS else linux_options()
+    if CYBER:
+        for rel in CYBER_FILES:
+            dest = os.path.join(
+                "followthelyrics", "cybermod", os.path.dirname(rel)
+            )
+            cmd += [
+                "--add-data",
+                f"{os.path.join(CYBER_MOD, rel)}{os.pathsep}{dest}",
+            ]
     for mod in EXCLUDED_MODULES:
         cmd += ["--exclude-module", mod]
     cmd.append(os.path.join(HERE, "tools", "pyinstaller_entry.py"))
@@ -223,6 +240,12 @@ def main():
     if code == 0 and os.path.exists(exe):
         size = os.path.getsize(exe) / 1e6
         print(f"\nOK : {os.path.relpath(exe, HERE)} ({size:.0f} Mo)")
+        if CYBER:
+            dev = os.path.join(
+                HERE, "dist", NAME + "-dev" + os.path.splitext(EXE)[1]
+            )
+            shutil.copyfile(exe, dev)
+            print(f"OK : {os.path.relpath(dev, HERE)} (mode dev)")
         if was_running:
             print("Relance de l'appli.")
             subprocess.Popen(

@@ -1,4 +1,7 @@
+import os
+
 from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QFileDialog
 from PyQt6.QtWidgets import QGridLayout
 from PyQt6.QtWidgets import QLabel
 from PyQt6.QtWidgets import QSlider
@@ -6,7 +9,34 @@ from PyQt6.QtWidgets import QWidget
 
 from followthelyrics import i18n
 from followthelyrics.system import cyber_mod
+from followthelyrics.system import cyber_report
 from followthelyrics.ui import widgets
+
+NOT_FOUND = {
+    "": (
+        "Cyberpunk pas encore trouvé",
+        "Lance le jeu et mets-le au premier plan une fois, ou choisis son "
+        "dossier : l'appli installe le mod toute seule.",
+    ),
+    "no_cet": (
+        "Cyber Engine Tweaks manquant",
+        "Installe Cyber Engine Tweaks (Nexus Mods), lance le jeu une fois, "
+        "puis reviens ici : l'appli installe le mod toute seule.",
+    ),
+    "not_game": (
+        "Ce n'est pas le dossier de Cyberpunk 2077",
+        "Choisis le dossier du jeu, celui qui contient bin, archive et r6.",
+    ),
+    "no_bundle": (
+        "Fichiers du mod introuvables",
+        "Retélécharge FollowTheCyber : il manque des fichiers du mod.",
+    ),
+    "failed": (
+        "Installation du mod impossible",
+        "Le dossier du jeu est protégé en écriture. Lance l'appli en "
+        "administrateur une fois, ou exporte un rapport.",
+    ),
+}
 
 TOGGLE_ROWS: tuple[tuple[str, str, str | None], ...] = (
     ("enabled", "Paroles dans le jeu", "Coupe tout l'affichage du mod."),
@@ -66,6 +96,7 @@ TESTS = (
     ("test_sky", "Message dans le ciel"),
     ("clear_tags", "Effacer les tags"),
 )
+DEV_ONLY = ("pos",)
 
 
 def label(text, role):
@@ -102,12 +133,25 @@ class CyberPage:
         c.add(self.link_lbl)
         self.link_hint = label("", "hint")
         c.add(self.link_hint)
+        self.choose_btn = self.button(i18n.tr("Choisir le dossier du jeu"))
+        self.choose_btn.clicked.connect(self.on_choose)
+        report = self.button(i18n.tr("Exporter un rapport"))
+        report.clicked.connect(self.on_report)
+        c.add(self.hbox(self.choose_btn, report))
+        self.report_lbl = label("", "hint")
+        self.report_lbl.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.report_lbl.hide()
+        c.add(self.report_lbl)
+        self.facts = {}
+        if not self.link.dev:
+            return c
         grid = QWidget()
         lay = QGridLayout(grid)
         lay.setContentsMargins(0, 4, 0, 0)
         lay.setHorizontalSpacing(18)
         lay.setVerticalSpacing(6)
-        self.facts = {}
         for n, (key, name) in enumerate(
             (
                 ("status", "État"),
@@ -153,6 +197,8 @@ class CyberPage:
             c.add_row(i18n.tr(name), seg, i18n.tr(hint) if hint else None)
             self.choices[key] = seg
         for key, name, mult, fmt in SLIDER_ROWS:
+            if key in DEV_ONLY and not self.link.dev:
+                continue
             lo, hi = cyber_mod.NUMBERS[key]
             s = QSlider(Qt.Orientation.Horizontal)
             s.setRange(round(lo * mult), round(hi * mult))
@@ -178,8 +224,9 @@ class CyberPage:
             )
             c.add_row(i18n.tr(name), self.hbox(s, value, stretch=False))
             self.sliders[key] = (s, value, mult, fmt)
-        for key, name, hint in FLIP_ROWS:
-            self.add_toggle(c, key, name, hint)
+        if self.link.dev:
+            for key, name, hint in FLIP_ROWS:
+                self.add_toggle(c, key, name, hint)
         return c
 
     def build_radio(self):
@@ -226,6 +273,18 @@ class CyberPage:
         return c
 
     def build_tests(self):
+        if not self.link.dev:
+            c = self.Card(
+                i18n.tr("Vérifier"),
+                i18n.tr(
+                    "Affiche une ligne d'essai devant toi dans le jeu, sans "
+                    "musique."
+                ),
+            )
+            b = self.button(i18n.tr("Vérifier que ça marche"), "main")
+            b.clicked.connect(lambda: self.link.command("test_line"))
+            c.add(self.hbox(b))
+            return c
         c = self.Card(
             i18n.tr("Tests"),
             i18n.tr("Pour voir le rendu tout de suite dans le jeu."),
@@ -248,6 +307,35 @@ class CyberPage:
         if self.syncing:
             return
         self.link.set(key, value)
+
+    def on_choose(self):
+        path = QFileDialog.getExistingDirectory(
+            self.choose_btn.window(), i18n.tr("Dossier de Cyberpunk 2077")
+        )
+        if path:
+            self.link.choose(path)
+
+    def on_report(self):
+        start = os.path.join(
+            os.path.expanduser("~"), "Desktop", cyber_report.default_name()
+        )
+        path, _ = QFileDialog.getSaveFileName(
+            self.choose_btn.window(),
+            i18n.tr("Exporter un rapport"),
+            start,
+            "Zip (*.zip)",
+        )
+        if not path:
+            return
+        self.report_lbl.show()
+        try:
+            cyber_report.write(self.link, path)
+        except OSError as e:
+            self.report_lbl.setText(i18n.tr("Rapport impossible : ") + str(e))
+            return
+        self.report_lbl.setText(
+            i18n.tr("Rapport enregistré, envoie-le sur Discord : ") + path
+        )
 
     def on_offset(self, v):
         self.offset_lbl.setText(f"{v / 4:+.2f} s")
@@ -277,20 +365,37 @@ class CyberPage:
         self.sync()
         link = self.link
         st = link.state or {}
+        status = link.install.status if link.install else ""
+        self.choose_btn.setVisible(link.bridge.folder is None)
         if link.bridge.folder is None:
-            self.link_lbl.setText(i18n.tr("Cyberpunk pas encore trouvé"))
+            self.link_lbl.setText(
+                i18n.tr(NOT_FOUND.get(status, NOT_FOUND[""])[0])
+            )
+            self.link_hint.setText(
+                i18n.tr(NOT_FOUND.get(status, NOT_FOUND[""])[1])
+            )
+        elif status == "locked":
+            self.link_lbl.setText(i18n.tr("Mise à jour du mod en attente"))
             self.link_hint.setText(
                 i18n.tr(
-                    "Lance le jeu et mets-le au premier plan une fois : "
-                    "l'appli retient ensuite où il est installé."
+                    "Le jeu utilise encore l'ancienne version. Ferme-le : "
+                    "l'appli finit la mise à jour toute seule."
                 )
             )
         elif not link.connected():
             self.link_lbl.setText(i18n.tr("Le mod ne répond pas"))
             self.link_hint.setText(
                 i18n.tr(
-                    "Le jeu est fermé, ou le mod n'est pas à jour : dans la "
-                    "console CET, clique sur « Reload all mods »."
+                    "Lance le jeu. S'il est déjà lancé, relance-le, ou "
+                    "clique sur « Reload all mods » dans la console CET."
+                )
+            )
+        elif link.outdated():
+            self.link_lbl.setText(i18n.tr("Le mod du jeu n'est pas à jour"))
+            self.link_hint.setText(
+                i18n.tr(
+                    "L'appli a installé la nouvelle version : relance le jeu, "
+                    "ou clique sur « Reload all mods » dans la console CET."
                 )
             )
         elif st.get("rev") != str(link.rev):
@@ -302,6 +407,12 @@ class CyberPage:
                 i18n.tr("Tout ce que tu changes ici s'applique en direct.")
             )
         live = link.connected()
+        if self.facts:
+            self.refresh_facts(st, live)
+        self.refresh_now(overlay, st, live)
+        self.refresh_radio(st, live)
+
+    def refresh_facts(self, st, live):
         tags = (
             f"{st.get('tags_live', '0')} ({st.get('tags_queue', '0')} "
             + i18n.tr("en attente")
@@ -326,6 +437,8 @@ class CyberPage:
             ("tag_info", st.get("tag_info", "")),
         ):
             self.facts[key].setText(text if live and text else "—")
+
+    def refresh_now(self, overlay, st, live):
         t = overlay.track
         if t is None:
             self.now_title.setText(i18n.tr("Aucune musique"))
@@ -345,7 +458,6 @@ class CyberPage:
         self.now_line.setText(
             ("« " + line + " »") if line else i18n.tr("Aucune ligne affichée")
         )
-        self.refresh_radio(st, live)
 
     def refresh_radio(self, st, live):
         if not live:
@@ -379,6 +491,6 @@ class CyberPage:
             except ValueError:
                 secs = 0
             hint = i18n.tr("Depuis {} s").format(secs)
-        if raw and raw != name:
+        if self.link.dev and raw and raw != name:
             hint += f"  ·  {raw}"
         self.radio_hint.setText(hint)

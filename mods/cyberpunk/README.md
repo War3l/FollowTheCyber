@@ -1,30 +1,31 @@
-# FollowTheLyrics pour Cyberpunk 2077 (prototype)
+# FollowTheCyber : FollowTheLyrics pour Cyberpunk 2077 (bêta)
 
-Les paroles flottent dans le monde du jeu, autour de V : devant, à droite, à gauche, et le refrain dans le ciel.
+Les paroles de la musique qui joue s'affichent dans le monde du jeu : en lettres 3D autour de V, taguées sur les murs, ou en fumée dans le ciel.
 
-Le mod ne fait rien seul : il lit les paroles que FollowTheLyrics lui envoie. Il faut donc FollowTheLyrics lancé, avec une musique qui joue.
+Le mod ne fait rien seul : il lit les paroles que FollowTheCyber lui envoie. Il faut donc FollowTheCyber lancé, avec une musique qui joue (sur le PC ou la radio du jeu).
 
 ## Installer
 
 1. Installe [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107).
-2. Copie le dossier `bin` d'ici dans le dossier du jeu (celui qui contient déjà `bin`, `archive`, `r6`…).
-3. Lance FollowTheLyrics, puis le jeu.
+2. Lance `FollowTheCyber.exe`.
+3. Lance le jeu. Dès qu'il passe au premier plan, l'appli installe ou met à jour le mod toute seule. Si elle ne trouve pas le jeu, l'onglet Cyber propose de choisir son dossier.
 
-Le mod se trouve ensuite dans `bin/x64/plugins/cyber_engine_tweaks/mods/FollowTheLyrics`.
+Le mod se trouve ensuite dans `bin/x64/plugins/cyber_engine_tweaks/mods/FollowTheLyrics`, avec `archive/pc/mod/FollowTheCyber.archive`. Chaque nouvelle version de l'appli remet le mod à jour ; si le jeu était ouvert, il faut le relancer.
+
+## Construire
+
+```
+python tools/build.py --cyber
+```
+
+Donne `dist/FollowTheCyber.exe` (bêta : seulement les réglages) et `dist/FollowTheCyber-dev.exe` (mêmes fichiers, avec les infos de debug et les boutons de test). Le mode dev est reconnu au nom de l'exe ; lancé depuis le code source, l'appli est toujours en mode dev.
 
 ## Comment ça marche
 
-- Quand Cyberpunk est au premier plan, FollowTheLyrics repère le dossier du mod et y écrit la ligne en cours dans `live.txt`.
-- Le mod lit ce fichier 10 fois par seconde et fait apparaître chaque nouvelle ligne dans le monde.
-- Si FollowTheLyrics est fermé ou ne répond plus, les paroles disparaissent.
+- L'appli écrit la ligne en cours dans `live.txt` et les réglages dans `control.txt`, dans le dossier du mod.
+- Le mod lit ces fichiers 10 fois par seconde et renvoie son état dans `state.txt` (avec la version du mod chargée, pour repérer un mod pas à jour).
+- Si l'appli est fermée ou ne répond plus, les paroles disparaissent.
 
-## Réglages
+## Retours des bêta-testeurs
 
-Ouvre la console de Cyber Engine Tweaks : la fenêtre « FollowTheLyrics » montre l'état de la connexion et permet de :
-
-- couper les paroles dans le jeu ;
-- changer la taille ;
-- tester une ligne ou un refrain sans musique ;
-- inverser la hauteur si les textes apparaissent au mauvais endroit.
-
-Pense à masquer l'overlay classique de FollowTheLyrics pour ne pas avoir les paroles en double.
+Dans l'onglet Cyber, « Exporter un rapport » crée un zip avec l'état du mod, les réglages, les versions et les journaux. Les testeurs l'envoient sur Discord.

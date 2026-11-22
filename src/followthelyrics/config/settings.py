@@ -16,6 +16,7 @@ FROZEN = bool(getattr(sys, "frozen", False))
 CYBER = FROZEN and os.path.basename(sys.executable).lower().startswith(
     "followthecyber"
 )
+CYBER_DEV = not FROZEN or "dev" in os.path.basename(sys.executable).lower()
 SHOWN_NAME = "FollowTheCyber" if CYBER else APP_NAME
 
 

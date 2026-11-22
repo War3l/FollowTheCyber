@@ -76,9 +76,13 @@ class GameBridge:
             self.folder = folder
             self.last = None
 
-    def attach_folder(self, path):
+    def attach_folder(self, path, force=False):
         folder = Path(path) if path else None
-        if folder is not None and folder.is_dir() and self.folder is None:
+        if (
+            folder is not None
+            and folder.is_dir()
+            and (self.folder is None or (force and folder != self.folder))
+        ):
             self.folder = folder
             self.last = None
             return True
