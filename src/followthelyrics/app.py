@@ -441,8 +441,11 @@ class App:
         if self.cyber is not None:
             self.cyber.prepare(fg.path)
         self.game_bridge.attach(fg.path)
-        in_game = self.game_bridge.handles(fg.path)
+        in_game = self.game_bridge.handles(fg.path) or (
+            self.cyber is not None and self.cyber.connected()
+        )
         if in_game != self.overlay.in_game:
+            logger.info("in game: %s (front: %s)", in_game, fg.exe or "?")
             self.overlay.in_game = in_game
             self.overlay.wake()
         key, prof = games.current_profile(self.profiles, fg)
