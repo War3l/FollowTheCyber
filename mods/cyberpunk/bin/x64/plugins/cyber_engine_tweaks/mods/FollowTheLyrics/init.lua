@@ -218,6 +218,11 @@ local K = {
     SKY3_AHEAD = 1.5,
     SKY3_FAR = 34,
     SKY3_CAR_NEAR = 8,
+    TAG_AHEAD = 2,
+    TAG_TRIES = 3,
+    TAG_RETRY = 0.08,
+    TAG_EVICT = 0.1,
+    FLOOR_TRIES = 6,
     SKY3_CARRY = 0.8,
     SKY3_OCCLUDERS = { "Static", "Terrain", "Vehicle", "Destructible" },
     SKY3_SEE_THROUGH = { "fence", "grill", "grid", "mesh", "chain", "wire", "net", "rail", "glass", "foliage", "leaf", "decal" },
@@ -331,7 +336,7 @@ local Mod = {
 }
 
 local TAG_STEP = 0.05
-local TAG_WORD_TIME = 0.35
+local TAG_WORD_TIME = 0.2
 local TAG_PER_FRAME = 10
 local TAG_KEEP_LINES = 5
 local TAG_LIFE = 45
@@ -923,6 +928,19 @@ local function trimOldLines()
     Mod.reserved = kept
 end
 
+function F.freeRoom()
+    if #Mod.oldLines > 0 then
+        despawnHolder(Mod.oldLines[1].holder)
+        table.remove(Mod.oldLines, 1)
+        return true
+    end
+    if #Mod.reserved > 0 then
+        table.remove(Mod.reserved, 1)
+        return true
+    end
+    return false
+end
+
 local function retireTags(t)
     local spots = {}
     for _, wb in ipairs(t.wordBoxes or {}) do
@@ -1276,13 +1294,18 @@ local function bigWall(cam, f, c)
 end
 
 local function startSegment(t, i, cam)
-    local tries = 0
+    local tries, floors = 0, 0
     for _, c in ipairs(surfaceCandidates(cam, t)) do
-        tries = tries + 1
-        if tries > (t.tagMode and 12 or 5) then
-            break
+        local f
+        local spare = c.h.floor and t.useFloor
+        if spare then
+            floors = floors + 1
+        else
+            tries = tries + 1
         end
-        local f = frameFrom(c.h, cam)
+        if spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5) then
+            f = frameFrom(c.h, cam)
+        end
         if f and not f.floor and not bigWall(cam, f, c) then
             f = nil
         end
@@ -2094,22 +2117,40 @@ end
 
 local function updateTags(t, cam)
     local lit = litWords(t)
+    local tries = 0
     for i, wb in ipairs(t.wordBoxes) do
-        if t.air and i >= (t.airFrom or t.air.from) then
+        if t.gaveUp or (t.air and i >= (t.airFrom or t.air.from)) then
             break
         end
-        if i <= lit and not wb.p and not t.dying then
-            wb.wait = wb.wait or Mod.clock
-            if Mod.clock >= (wb.retryAt or 0) then
-                wb.retryAt = Mod.clock + 0.1
-                t.allowAir = Mod.clock - wb.wait >= SURFACE_WAIT
+        if i <= lit + K.TAG_AHEAD and not wb.p and not t.dying then
+            if i <= lit then
+                wb.wait = wb.wait or Mod.clock
+            end
+            local late = wb.wait and Mod.clock - wb.wait or 0
+            if Mod.clock >= (wb.retryAt or 0) and tries < K.TAG_TRIES then
+                tries = tries + 1
+                wb.retryAt = Mod.clock + K.TAG_RETRY
+                t.allowAir = late >= SURFACE_WAIT
+                if t.allowAir and Mod.show == "walls" then
+                    t.gaveUp = true
+                    break
+                end
                 placeWord(t, i, cam)
+                if not wb.p and not t.air and late >= K.TAG_EVICT then
+                    if F.freeRoom() then
+                        placeWord(t, i, cam)
+                    end
+                    if not wb.p and Mod.show == "walls" then
+                        t.useFloor = true
+                        placeWord(t, i, cam)
+                    end
+                end
             end
             if not wb.p then
                 break
             end
         end
-        if wb.p and not wb.queued and not (wb.p.virtual and t.root) then
+        if wb.p and i <= lit and not wb.queued and not (wb.p.virtual and t.root) then
             wb.queued = true
             queueWordTags(t, wb)
         end
