@@ -66,6 +66,7 @@ local OCCLUDERS = {
 }
 local BAD_SURFACES = {
     "glass", "neon", "screen", "light", "emiss", "holo", "led", "monitor", "display", "lamp", "sign", "electronic",
+    "transparent", "invisible",
 }
 local OCCLUDE_GAP = 0.08
 local OCCLUDE_EVERY = 0.12
@@ -942,6 +943,14 @@ function F.freeRoom()
     return false
 end
 
+function F.logTag(text)
+    Mod.tagLog = Mod.tagLog or {}
+    table.insert(Mod.tagLog, 1, text)
+    if #Mod.tagLog > 8 then
+        table.remove(Mod.tagLog)
+    end
+end
+
 local function retireTags(t)
     local spots = {}
     for _, wb in ipairs(t.wordBoxes or {}) do
@@ -1340,6 +1349,14 @@ local function startSegment(t, i, cam)
                                 "%s à %.0f m, lettres %.2f m", f.floor and "sol" or "mur", c.dist, letter
                             )
                             Mod.lastMat = c.h.mat
+                            F.logTag(string.format(
+                                "%s %s %.0fm h%+.1f c%s",
+                                f.floor and "sol" or "mur",
+                                tostring(c.h.mat or "?"),
+                                c.dist,
+                                c.h.z - cam.z,
+                                tostring(t.color)
+                            ))
                             return seg
                         end
                     end
@@ -2077,7 +2094,9 @@ local function poll()
     end
     local id, chorus = rows[2] or "", rows[3] == "1"
     local sung, text = tonumber(rows[4]) or -1, rows[5] or ""
-    Mod.albumColor = rows[7]
+    if rows[7] and rows[7] ~= "" then
+        Mod.albumColor = rows[7]
+    end
     if id ~= Mod.lastId then
         Mod.lastId = id
         if text ~= "" and Mod.enabled then
@@ -3533,6 +3552,7 @@ function F.writeState()
         "speed=" .. string.format("%.0f", (Mod.speed or 0) * 3.6),
         "in_car=" .. F.flag(Mod.inCar),
         "tag_info=" .. F.oneLine(Mod.tagInfo),
+        "tag_log=" .. F.oneLine(table.concat(Mod.tagLog or {}, " ; ")),
         "tags_live=" .. (Mod.tagLive or 0),
         "tags_queue=" .. #Mod.tagQueue,
         "line=" .. F.oneLine(t and t.text or ""),

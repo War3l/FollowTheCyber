@@ -150,6 +150,7 @@ class CyberPage:
                 ("speed", "Vitesse"),
                 ("tags", "Lettres posées"),
                 ("tag_info", "Tags"),
+                ("tag_log", "Derniers tags"),
             )
         ):
             name_lbl = label(i18n.tr(name), "hint")
@@ -425,6 +426,7 @@ class CyberPage:
             ("speed", speed),
             ("tags", tags),
             ("tag_info", st.get("tag_info", "")),
+            ("tag_log", st.get("tag_log", "").replace(" ; ", "\n")),
         ):
             self.facts[key].setText(text if live and text else "—")
 

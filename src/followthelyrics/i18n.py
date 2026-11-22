@@ -1593,4 +1593,9 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Letras 3D: letras en relieve colocadas en arco en las esquinas de tu vista. Paredes: la letra pintada como un grafiti en las paredes grandes a tu alrededor. Ambos: en las paredes cuando las hay, en letras 3D si no.",
         "3D 字母：立体字母以弧形排列在视野角落。墙面：歌词像涂鸦一样印在你周围的大墙上。两者：有墙时显示在墙上，否则显示为 3D 字母。",
     ),
+    "Derniers tags": (
+        "Latest tags",
+        "Últimos grafitis",
+        "最近的涂鸦",
+    ),
 }

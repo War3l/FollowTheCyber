@@ -496,7 +496,7 @@ class App:
             upcoming,
             line.chorus,
             game_bridge.words_sung(line, pos),
-            o.accent[0].name() if o.accent else "",
+            o.accent[0].name() if o.accent and o.cover_img is not None else "",
         )
 
     def set_cfg(self, key, value):
