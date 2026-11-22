@@ -187,7 +187,7 @@ class CyberLink:
         self.sent_folder = None
         self.radio = RadioFeed(clock)
         self.radio.offset = cfg["cyber_radio_offset"]
-        self.radio.active = cfg["cyber_mod"]["radio"]
+        self.radio.active = self.radio_on()
         root = cyber_install.root_from_mod_dir(cfg.get("cyber_dir"))
         if cyber_install.is_game_root(root):
             self.set_up(root)
@@ -239,6 +239,9 @@ class CyberLink:
     def values(self):
         return self.cfg["cyber_mod"]
 
+    def radio_on(self):
+        return self.dev and self.values["radio"]
+
     def set(self, key, value):
         values = dict(self.values)
         values[key] = value
@@ -246,7 +249,7 @@ class CyberLink:
         if values == self.values:
             return
         self.cfg["cyber_mod"] = values
-        self.radio.active = values["radio"]
+        self.radio.active = self.radio_on()
         self.rev += 1
         self.edited_at = self.clock()
         self.save()
@@ -263,8 +266,9 @@ class CyberLink:
         return self.send()
 
     def send(self):
+        values = dict(self.values, radio=self.radio_on())
         return self.bridge.write_control(
-            control_rows(self.values, self.rev, self.cmd, self.dev)
+            control_rows(values, self.rev, self.cmd, self.dev)
         )
 
     def connected(self):
@@ -295,11 +299,14 @@ class CyberLink:
             return
         if now - self.edited_at < self.EDIT_HOLD:
             return
-        changed = differs(self.values, from_state(state))
+        theirs = from_state(state)
+        if not self.dev:
+            theirs.pop("radio", None)
+        changed = differs(self.values, theirs)
         if changed:
             values = dict(self.values)
             values.update(changed)
             self.cfg["cyber_mod"] = clean(values)
-            self.radio.active = self.cfg["cyber_mod"]["radio"]
+            self.radio.active = self.radio_on()
             self.save()
             self.send()

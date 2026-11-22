@@ -2,7 +2,7 @@
 
 Les paroles de la musique qui joue s'affichent dans le monde du jeu : en lettres 3D autour de V, taguées sur les murs, ou en fumée dans le ciel.
 
-Le mod ne fait rien seul : il lit les paroles que FollowTheCyber lui envoie. Il faut donc FollowTheCyber lancé, avec une musique qui joue (sur le PC ou la radio du jeu).
+Le mod ne fait rien seul : il lit les paroles que FollowTheCyber lui envoie. Il faut donc FollowTheCyber lancé, avec une musique qui joue (sur le PC, ou la radio du jeu en mode dev : elle est retirée de la bêta pour l'instant).
 
 ## Installer
 

@@ -118,13 +118,11 @@ class CyberPage:
         self.sliders = {}
 
     def cards(self):
-        return [
-            self.build_status(),
-            self.build_now(),
-            self.build_display(),
-            self.build_radio(),
-            self.build_tests(),
-        ]
+        cards = [self.build_status(), self.build_now(), self.build_display()]
+        if self.link.dev:
+            cards.append(self.build_radio())
+        cards.append(self.build_tests())
+        return cards
 
     def build_status(self):
         c = self.Card()
@@ -355,9 +353,10 @@ class CyberPage:
                 if not s.isSliderDown():
                     s.setValue(round(values[key] * mult))
                     value.setText(fmt.format(values[key]))
-            off = self.link.cfg.get("cyber_radio_offset", 0.0)
-            self.offset.setValue(round(off * 4))
-            self.offset_lbl.setText(f"{off:+.2f} s")
+            if self.link.dev:
+                off = self.link.cfg.get("cyber_radio_offset", 0.0)
+                self.offset.setValue(round(off * 4))
+                self.offset_lbl.setText(f"{off:+.2f} s")
         finally:
             self.syncing = False
 
@@ -410,7 +409,8 @@ class CyberPage:
         if self.facts:
             self.refresh_facts(st, live)
         self.refresh_now(overlay, st, live)
-        self.refresh_radio(st, live)
+        if link.dev:
+            self.refresh_radio(st, live)
 
     def refresh_facts(self, st, live):
         tags = (

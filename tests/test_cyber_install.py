@@ -107,6 +107,31 @@ def test_control_tells_the_mod_if_it_is_the_dev_build(tmp_path):
             encoding="utf-8"
         )
         assert f"dev={int(dev)}" in rows.splitlines()
+        assert f"radio={int(dev)}" in rows.splitlines()
+        assert link.radio_on() is dev
+
+
+def test_beta_ignores_the_radio_toggle_coming_back_from_the_game(tmp_path):
+    link, _cfg = make_link(tmp_path)
+    link.choose(str(make_game(tmp_path)))
+    link.poll()
+    rows = (link.bridge.folder / game_bridge.CONTROL).read_text(
+        encoding="utf-8"
+    )
+    state = [r for r in rows.splitlines() if r != "end"]
+    state = [r.replace("radio=0", "radio=1") for r in state] + ["end"]
+    (link.bridge.folder / game_bridge.STATE).write_text(
+        "\n".join(state) + "\n", encoding="utf-8"
+    )
+    link.edited_at = -1e9
+    link.poll()
+    assert link.radio_on() is False
+    assert (
+        "radio=0"
+        in (link.bridge.folder / game_bridge.CONTROL)
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
 
 
 def test_old_mod_in_game_is_reported(tmp_path):

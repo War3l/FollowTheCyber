@@ -3493,7 +3493,7 @@ function F.writeState()
         "rotflip=" .. F.flag(Mod.rotFlip),
         "flipy=" .. F.flag(Mod.flipY),
         "radio=" .. F.flag(Mod.radio),
-        "radio_on=" .. F.flag(Mod.radio and Mod.radioOn),
+        "radio_on=" .. F.flag(Mod.radio and Mod.dev and Mod.radioOn),
         "radio_src=" .. F.oneLine(Mod.radioSrc or ""),
         "radio_station=" .. F.oneLine(Mod.radioStation or ""),
         "radio_track=" .. F.oneLine(Mod.radioTrack or ""),
@@ -3519,7 +3519,7 @@ function F.tick(dt)
     Mod.radioIn = (Mod.radioIn or 0) - dt
     if Mod.radioIn <= 0 then
         Mod.radioIn = K.RADIO_EVERY
-        if Mod.radio then
+        if Mod.radio and Mod.dev then
             F.pollRadio()
         else
             Mod.radioOn = false
@@ -3736,8 +3736,10 @@ registerForEvent("onDraw", function()
                 end
                 ImGui.EndCombo()
             end
-            Mod.radio = ImGui.Checkbox("Paroles de la radio du jeu", Mod.radio)
-            ImGui.Text("Radio : " .. tostring(Mod.radioInfo))
+            if Mod.dev then
+                Mod.radio = ImGui.Checkbox("Paroles de la radio du jeu", Mod.radio)
+                ImGui.Text("Radio : " .. tostring(Mod.radioInfo))
+            end
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
             Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
             if Mod.dev then

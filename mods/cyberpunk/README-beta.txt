@@ -4,7 +4,7 @@ FollowTheCyber - private beta
 FollowTheCyber shows the lyrics of the song you are playing right inside
 Cyberpunk 2077: 3D letters around V, tags on the walls, or a message written
 in smoke in the sky. It works with music playing on your PC (Spotify, YouTube,
-etc.) and with the in-game radio.
+etc.). In-game radio lyrics are not in this beta yet.
 
 This mod is still in development. Thanks for testing it, and please keep this
 build to yourself for now.
@@ -38,7 +38,7 @@ How to use it
 - Keep FollowTheCyber open while you play and play some music.
 - The Cyber tab in the app has all the settings, and they change live in the
   game: 3D letters or floating text, kinetic or karaoke style, colors, size,
-  glow, font, in-game radio lyrics.
+  glow, font.
 - "Check that it works" shows a test line in front of you, no music needed.
 - The same settings are also in the Cyber Engine Tweaks overlay, in the
   "FollowTheLyrics" window (that window is only in French for now).
