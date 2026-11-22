@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 MOD_REL = ("bin", "x64", *game_bridge.MOD_DIR)
 CET_REL = ("bin", "x64", "plugins", "cyber_engine_tweaks")
 EXE_REL = ("bin", "x64", "Cyberpunk2077.exe")
+CODEWARE_REL = ("red4ext", "plugins", "Codeware")
 FILES = (
     (*MOD_REL, "init.lua"),
     (*MOD_REL, "glyphs.lua"),
@@ -62,6 +63,10 @@ def is_game_root(root):
 
 def has_cet(root):
     return Path(root).joinpath(*CET_REL).is_dir()
+
+
+def has_codeware(root):
+    return Path(root).joinpath(*CODEWARE_REL).is_dir()
 
 
 def mod_dir(root):

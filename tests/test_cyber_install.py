@@ -148,6 +148,21 @@ def test_old_mod_in_game_is_reported(tmp_path):
     assert not link.outdated()
 
 
+def test_missing_codeware_or_archive_is_reported(tmp_path):
+    link, _cfg = make_link(tmp_path)
+    root = make_game(tmp_path)
+    link.choose(str(root))
+    assert link.missing() == "codeware"
+    root.joinpath(*cyber_install.CODEWARE_REL).mkdir(parents=True)
+    assert link.missing() == ""
+    state = link.bridge.folder / game_bridge.STATE
+    for missing in ("archive", "codeware", ""):
+        state.write_text(f"rev=0\nmissing={missing}\nend\n", encoding="utf-8")
+        link.poll()
+        assert link.connected()
+        assert link.missing() == missing
+
+
 def test_report_holds_the_summary_and_mod_files(tmp_path):
     link, _cfg = make_link(tmp_path)
     link.choose(str(make_game(tmp_path)))

@@ -211,6 +211,7 @@ local K = {
     CONTROL = "control.txt",
     STATE = "state.txt",
     VERSION = "version.txt",
+    ARCHIVE = "FollowTheCyber",
     CONTROL_EVERY = 0.25,
     STATE_EVERY = 0.5,
     RADIO_EVERY = 1.0,
@@ -2065,6 +2066,31 @@ local function current()
     end
 end
 
+function F.checkDeps()
+    if Mod.deps or not Game.GetPlayer() then
+        return
+    end
+    local cw = pcall(function()
+        assert(Game.GetStaticEntitySystem() ~= nil and hudRoot() ~= nil)
+    end)
+    local arc = true
+    if cw then
+        local ok, found = pcall(function()
+            local depot = GameInstance.GetResourceDepot and GameInstance.GetResourceDepot() or Game.GetResourceDepot()
+            return depot:ArchiveExists(K.ARCHIVE .. ".archive") or depot:ArchiveExists(K.ARCHIVE)
+        end)
+        arc = not ok or found == true
+    end
+    Mod.deps = { codeware = cw, archive = arc }
+end
+
+function F.missing()
+    if not Mod.deps then
+        return ""
+    end
+    return not Mod.deps.codeware and "codeware" or not Mod.deps.archive and "archive" or ""
+end
+
 local function poll()
     local rows = readFeed()
     if not rows or #rows == 0 then
@@ -2091,6 +2117,12 @@ local function poll()
         Mod.alive = false
         Mod.status = "FollowTheLyrics ne répond plus"
         return
+    end
+    pcall(F.checkDeps)
+    if F.missing() == "codeware" then
+        Mod.status = "il manque Codeware (et RED4ext) : installe-les puis relance le jeu"
+    elseif F.missing() == "archive" then
+        Mod.status = "relance complètement le jeu : FollowTheCyber.archive n'est pas chargée"
     end
     local id, chorus = rows[2] or "", rows[3] == "1"
     local sung, text = tonumber(rows[4]) or -1, rows[5] or ""
@@ -3557,6 +3589,7 @@ function F.writeState()
         "tags_queue=" .. #Mod.tagQueue,
         "line=" .. F.oneLine(t and t.text or ""),
         "glyphs=" .. F.flag(GLYPHS ~= nil),
+        "missing=" .. F.missing(),
         "enabled=" .. F.flag(Mod.enabled),
         "walls=" .. F.flag(Mod.walls),
         "tags=" .. F.flag(Mod.tags),

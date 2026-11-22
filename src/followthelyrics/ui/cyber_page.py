@@ -372,6 +372,14 @@ class CyberPage:
                     "l'appli finit la mise à jour toute seule."
                 )
             )
+        elif link.missing() == "codeware":
+            self.link_lbl.setText(i18n.tr("Il manque Codeware"))
+            self.link_hint.setText(
+                i18n.tr(
+                    "Le mod a besoin de RED4ext et de Codeware (sur Nexus "
+                    "Mods). Installe-les, puis relance le jeu."
+                )
+            )
         elif not link.connected():
             self.link_lbl.setText(i18n.tr("Le mod ne répond pas"))
             self.link_hint.setText(
@@ -386,6 +394,15 @@ class CyberPage:
                 i18n.tr(
                     "L'appli a installé la nouvelle version : relance le jeu, "
                     "ou clique sur « Reload all mods » dans la console CET."
+                )
+            )
+        elif link.missing() == "archive":
+            self.link_lbl.setText(i18n.tr("Relance complètement le jeu"))
+            self.link_hint.setText(
+                i18n.tr(
+                    "Les lettres du mod ne se chargent qu'au démarrage du "
+                    "jeu. Ferme Cyberpunk et relance-le : « Reload all mods » "
+                    "ne suffit pas."
                 )
             )
         elif st.get("rev") != str(link.rev):

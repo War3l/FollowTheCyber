@@ -15,11 +15,15 @@ What you need
 - Windows 10 or 11
 - Cyberpunk 2077 on PC (Steam, GOG or Epic)
 - Cyber Engine Tweaks: https://www.nexusmods.com/cyberpunk2077/mods/107
+- RED4ext: https://www.nexusmods.com/cyberpunk2077/mods/2380
+- Codeware: https://www.nexusmods.com/cyberpunk2077/mods/7780
+Without Codeware, nothing shows up in the game.
 
 
 Install
 -------
-1. Install Cyber Engine Tweaks and launch the game once with it.
+1. Install Cyber Engine Tweaks, RED4ext and Codeware, and launch the game
+   once with them.
 2. Unzip this folder anywhere (Desktop, Documents...).
 3. Run FollowTheCyber.exe.
    If Windows shows "Windows protected your PC", click "More info"
@@ -27,7 +31,11 @@ Install
 4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
    installs the mod by itself. If it can't find the game, open the Cyber tab
    and click "Choose the game folder" (the folder that has bin, archive and r6).
-5. If the game was already running when the mod got installed, restart it.
+5. If the game was already running when the mod got installed, close it
+   completely and launch it again. "Reload all mods" in Cyber Engine Tweaks
+   is not enough: the letters only load when the game starts.
+6. If the Cyber tab says something is missing or asks you to restart the
+   game, do what it says.
 
 FollowTheCyber is separate from FollowTheLyrics: it does not replace it, and
 you don't need FollowTheLyrics installed.

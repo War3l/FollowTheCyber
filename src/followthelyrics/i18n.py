@@ -1543,6 +1543,26 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Abre el juego. Si ya está abierto, reinícialo, o pulsa «Reload all mods» en la consola de CET.",
         "启动游戏。如果已在运行，请重启游戏，或在 CET 控制台中点击“Reload all mods”。",
     ),
+    "Il manque Codeware": (
+        "Codeware is missing",
+        "Falta Codeware",
+        "缺少 Codeware",
+    ),
+    "Le mod a besoin de RED4ext et de Codeware (sur Nexus Mods). Installe-les, puis relance le jeu.": (
+        "The mod needs RED4ext and Codeware (on Nexus Mods). Install them, then restart the game.",
+        "El mod necesita RED4ext y Codeware (en Nexus Mods). Instálalos y reinicia el juego.",
+        "该模组需要 RED4ext 和 Codeware（在 Nexus Mods 上）。安装后请重启游戏。",
+    ),
+    "Relance complètement le jeu": (
+        "Fully restart the game",
+        "Reinicia el juego por completo",
+        "请完全重启游戏",
+    ),
+    "Les lettres du mod ne se chargent qu'au démarrage du jeu. Ferme Cyberpunk et relance-le : « Reload all mods » ne suffit pas.": (
+        "The mod's letters only load when the game starts. Close Cyberpunk and launch it again: “Reload all mods” is not enough.",
+        "Las letras del mod solo se cargan al iniciar el juego. Cierra Cyberpunk y vuelve a abrirlo: «Reload all mods» no basta.",
+        "模组的字母只会在游戏启动时加载。请关闭 Cyberpunk 再重新启动：“Reload all mods”不够。",
+    ),
     "Le mod du jeu n'est pas à jour": (
         "The mod in the game is out of date",
         "El mod del juego no está actualizado",

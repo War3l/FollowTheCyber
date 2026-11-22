@@ -6,7 +6,7 @@ Le mod ne fait rien seul : il lit les paroles que FollowTheCyber lui envoie. Il 
 
 ## Installer
 
-1. Installe [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107).
+1. Installe [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107), [RED4ext](https://www.nexusmods.com/cyberpunk2077/mods/2380) et [Codeware](https://www.nexusmods.com/cyberpunk2077/mods/7780). Sans Codeware, rien ne s'affiche.
 2. Lance `FollowTheCyber.exe`.
 3. Lance le jeu. Dès qu'il passe au premier plan, l'appli installe ou met à jour le mod toute seule. Si elle ne trouve pas le jeu, l'onglet Cyber propose de choisir son dossier.
 
