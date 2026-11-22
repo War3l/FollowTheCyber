@@ -4,6 +4,7 @@ import struct
 import subprocess
 import sys
 import time
+import zipfile
 
 from PyQt6.QtCore import QBuffer
 from PyQt6.QtCore import QByteArray
@@ -246,6 +247,14 @@ def main():
             )
             shutil.copyfile(exe, dev)
             print(f"OK : {os.path.relpath(dev, HERE)} (mode dev)")
+            pack = os.path.join(HERE, "dist", f"{NAME}-beta-{VERSION}.zip")
+            with zipfile.ZipFile(pack, "w", zipfile.ZIP_DEFLATED) as z:
+                z.write(exe, f"{NAME}/{EXE}")
+                z.write(
+                    os.path.join(CYBER_MOD, "README-beta.txt"),
+                    f"{NAME}/README.txt",
+                )
+            print(f"OK : {os.path.relpath(pack, HERE)} (pour les testeurs)")
         if was_running:
             print("Relance de l'appli.")
             subprocess.Popen(

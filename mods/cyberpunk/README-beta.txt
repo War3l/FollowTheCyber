@@ -1,0 +1,69 @@
+FollowTheCyber - private beta
+=============================
+
+FollowTheCyber shows the lyrics of the song you are playing right inside
+Cyberpunk 2077: 3D letters around V, tags on the walls, or a message written
+in smoke in the sky. It works with music playing on your PC (Spotify, YouTube,
+etc.) and with the in-game radio.
+
+This mod is still in development. Thanks for testing it, and please keep this
+build to yourself for now.
+
+
+What you need
+-------------
+- Windows 10 or 11
+- Cyberpunk 2077 on PC (Steam, GOG or Epic)
+- Cyber Engine Tweaks: https://www.nexusmods.com/cyberpunk2077/mods/107
+
+
+Install
+-------
+1. Install Cyber Engine Tweaks and launch the game once with it.
+2. Unzip this folder anywhere (Desktop, Documents...).
+3. Run FollowTheCyber.exe.
+   If Windows shows "Windows protected your PC", click "More info"
+   then "Run anyway".
+4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
+   installs the mod by itself. If it can't find the game, open the Cyber tab
+   and click "Choose the game folder" (the folder that has bin, archive and r6).
+5. If the game was already running when the mod got installed, restart it.
+
+FollowTheCyber is separate from FollowTheLyrics: it does not replace it, and
+you don't need FollowTheLyrics installed.
+
+
+How to use it
+-------------
+- Keep FollowTheCyber open while you play and play some music.
+- The Cyber tab in the app has all the settings, and they change live in the
+  game: 3D letters or floating text, kinetic or karaoke style, colors, size,
+  glow, font, in-game radio lyrics.
+- "Check that it works" shows a test line in front of you, no music needed.
+- The same settings are also in the Cyber Engine Tweaks overlay, in the
+  "FollowTheLyrics" window (that window is only in French for now).
+
+
+Found a bug or something looks weird?
+-------------------------------------
+1. In the Cyber tab, click "Export a report". It saves a small zip file.
+2. Send that zip on Discord with a few words (and a screenshot or a clip if
+   you can): what you were doing, on foot or in a car, what went wrong.
+
+The report holds the mod state, your settings, the versions and the logs.
+Nothing is sent anywhere by itself.
+
+
+Updates
+-------
+When you get a new beta, replace FollowTheCyber.exe and run it. It updates
+the mod in the game by itself. If the game is open, restart it when the app
+asks.
+
+
+Uninstall
+---------
+Delete these from your Cyberpunk 2077 folder:
+- bin\x64\plugins\cyber_engine_tweaks\mods\FollowTheLyrics
+- archive\pc\mod\FollowTheCyber.archive
+Then delete FollowTheCyber.exe.

@@ -1208,4 +1208,369 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "LÍNEA · BUSCANDO PALABRA A PALABRA...",
         "逐行 · 正在查找逐字歌词...",
     ),
+    "Cyberpunk pas encore trouvé": (
+        "Cyberpunk not found yet",
+        "Cyberpunk aún no encontrado",
+        "尚未找到 Cyberpunk",
+    ),
+    "Lance le jeu et mets-le au premier plan une fois, ou choisis son dossier : l'appli installe le mod toute seule.": (
+        "Launch the game and bring it to the front once, or choose its folder: the app installs the mod by itself.",
+        "Abre el juego y ponlo en primer plano una vez, o elige su carpeta: la app instala el mod sola.",
+        "启动游戏并切到前台一次，或选择游戏文件夹：应用会自动安装模组。",
+    ),
+    "Cyber Engine Tweaks manquant": (
+        "Cyber Engine Tweaks missing",
+        "Falta Cyber Engine Tweaks",
+        "缺少 Cyber Engine Tweaks",
+    ),
+    "Installe Cyber Engine Tweaks (Nexus Mods), lance le jeu une fois, puis reviens ici : l'appli installe le mod toute seule.": (
+        "Install Cyber Engine Tweaks (Nexus Mods), launch the game once, then come back here: the app installs the mod by itself.",
+        "Instala Cyber Engine Tweaks (Nexus Mods), abre el juego una vez y vuelve aquí: la app instala el mod sola.",
+        "安装 Cyber Engine Tweaks（Nexus Mods），启动一次游戏后回到这里：应用会自动安装模组。",
+    ),
+    "Ce n'est pas le dossier de Cyberpunk 2077": (
+        "This is not the Cyberpunk 2077 folder",
+        "Esta no es la carpeta de Cyberpunk 2077",
+        "这不是 Cyberpunk 2077 的文件夹",
+    ),
+    "Choisis le dossier du jeu, celui qui contient bin, archive et r6.": (
+        "Choose the game folder, the one that contains bin, archive and r6.",
+        "Elige la carpeta del juego, la que contiene bin, archive y r6.",
+        "请选择游戏文件夹，即包含 bin、archive 和 r6 的那个。",
+    ),
+    "Fichiers du mod introuvables": (
+        "Mod files not found",
+        "No se encuentran los archivos del mod",
+        "找不到模组文件",
+    ),
+    "Retélécharge FollowTheCyber : il manque des fichiers du mod.": (
+        "Download FollowTheCyber again: some mod files are missing.",
+        "Vuelve a descargar FollowTheCyber: faltan archivos del mod.",
+        "请重新下载 FollowTheCyber：缺少部分模组文件。",
+    ),
+    "Installation du mod impossible": (
+        "Could not install the mod",
+        "No se pudo instalar el mod",
+        "无法安装模组",
+    ),
+    "Le dossier du jeu est protégé en écriture. Lance l'appli en administrateur une fois, ou exporte un rapport.": (
+        "The game folder is write-protected. Run the app as administrator once, or export a report.",
+        "La carpeta del juego está protegida contra escritura. Abre la app como administrador una vez, o exporta un informe.",
+        "游戏文件夹受写入保护。请以管理员身份运行一次应用，或导出报告。",
+    ),
+    "Paroles dans le jeu": (
+        "Lyrics in the game",
+        "Letras en el juego",
+        "游戏内歌词",
+    ),
+    "Coupe tout l'affichage du mod.": (
+        "Turns off everything the mod shows.",
+        "Apaga todo lo que muestra el mod.",
+        "关闭模组的所有显示。",
+    ),
+    "Taguer sur les murs": (
+        "Tag the walls",
+        "Grafitear las paredes",
+        "涂鸦到墙上",
+    ),
+    "Les paroles se posent sur les grands murs autour de toi.": (
+        "Lyrics land on the big walls around you.",
+        "Las letras aparecen en las paredes grandes a tu alrededor.",
+        "歌词会出现在你周围的大墙上。",
+    ),
+    "Vraies lettres sur les murs": (
+        "Real letters on the walls",
+        "Letras reales en las paredes",
+        "墙上的真实字母",
+    ),
+    "Des lettres posées dans le monde, comme un tag.": (
+        "Letters placed in the world, like a tag.",
+        "Letras colocadas en el mundo, como un grafiti.",
+        "放置在世界中的字母，就像涂鸦。",
+    ),
+    "Inverser l'inclinaison sur les murs": (
+        "Flip the tilt on walls",
+        "Invertir la inclinación en las paredes",
+        "反转墙上的倾斜",
+    ),
+    "Inverser la hauteur": (
+        "Flip the height",
+        "Invertir la altura",
+        "反转高度",
+    ),
+    "Sans grand mur": (
+        "Without a big wall",
+        "Sin pared grande",
+        "没有大墙时",
+    ),
+    "Lettres 3D : de vraies lettres en relief posées en arc dans les coins de ta vue, fixes même quand tu passes dedans. Sinon des textes qui te suivent, ou des faux murs plantés dans le décor.": (
+        "3D letters: real raised letters set in an arc in the corners of your view, staying put even when you walk through them. Otherwise text that follows you, or fake walls planted in the scenery.",
+        "Letras 3D: letras en relieve colocadas en arco en las esquinas de tu vista, fijas aunque pases a través de ellas. Si no, textos que te siguen o paredes falsas plantadas en el escenario.",
+        "3D 字母：立体字母以弧形排列在视野角落，即使你穿过它们也保持不动。否则是跟随你的文字，或立在场景中的假墙。",
+    ),
+    "Style des lettres 3D": (
+        "3D letter style",
+        "Estilo de las letras 3D",
+        "3D 字母样式",
+    ),
+    "Cinétique : les mots apparaissent un par un au fil du chant. Karaoké : toute la ligne est là en transparent et s'allume mot par mot.": (
+        "Kinetic: words appear one by one as they are sung. Karaoke: the whole line is there, faint, and lights up word by word.",
+        "Cinético: las palabras aparecen una a una según se cantan. Karaoke: toda la línea está ahí, tenue, y se ilumina palabra por palabra.",
+        "动感：歌词随演唱逐词出现。卡拉 OK：整行半透明显示，并逐词点亮。",
+    ),
+    "Couleur des lettres": (
+        "Letter color",
+        "Color de las letras",
+        "字母颜色",
+    ),
+    "Lettres 3D": (
+        "3D letters",
+        "Letras 3D",
+        "3D 字母",
+    ),
+    "Textes flottants": (
+        "Floating text",
+        "Textos flotantes",
+        "浮动文字",
+    ),
+    "Faux murs": (
+        "Fake walls",
+        "Paredes falsas",
+        "假墙",
+    ),
+    "Couleur du ciel": (
+        "Sky color",
+        "Color del cielo",
+        "天空颜色",
+    ),
+    "Taille": (
+        "Size",
+        "Tamaño",
+        "大小",
+    ),
+    "Correction position": (
+        "Position fix",
+        "Corrección de posición",
+        "位置校正",
+    ),
+    "Tester une ligne": (
+        "Test a line",
+        "Probar una línea",
+        "测试一行",
+    ),
+    "Tester un refrain": (
+        "Test a chorus",
+        "Probar un estribillo",
+        "测试副歌",
+    ),
+    "Message dans le ciel": (
+        "Message in the sky",
+        "Mensaje en el cielo",
+        "天空中的消息",
+    ),
+    "Effacer les tags": (
+        "Clear the tags",
+        "Borrar los grafitis",
+        "清除涂鸦",
+    ),
+    "Choisir le dossier du jeu": (
+        "Choose the game folder",
+        "Elegir la carpeta del juego",
+        "选择游戏文件夹",
+    ),
+    "Exporter un rapport": (
+        "Export a report",
+        "Exportar un informe",
+        "导出报告",
+    ),
+    "Dans le jeu": (
+        "In the game",
+        "En el juego",
+        "游戏内",
+    ),
+    "Radio du jeu": (
+        "In-game radio",
+        "Radio del juego",
+        "游戏电台",
+    ),
+    "Quand une radio passe dans le jeu et que rien d'autre ne joue sur ton PC, les paroles du morceau s'affichent. Le morceau doit commencer pendant que tu écoutes : s'il était déjà en cours, les paroles attendent le suivant.": (
+        "When a radio plays in the game and nothing else plays on your PC, the song's lyrics show up. The song must start while you are listening: if it was already playing, lyrics wait for the next one.",
+        "Cuando suena una radio en el juego y nada más suena en tu PC, aparecen las letras de la canción. La canción debe empezar mientras escuchas: si ya estaba sonando, las letras esperan a la siguiente.",
+        "当游戏中播放电台且电脑上没有其他音乐时，会显示歌曲歌词。歌曲必须在你收听时开始：如果已在播放中，歌词会等到下一首。",
+    ),
+    "Calage de la radio": (
+        "Radio timing",
+        "Sincronización de la radio",
+        "电台时间校准",
+    ),
+    "Avance ou retarde les paroles de la radio.": (
+        "Moves the radio lyrics earlier or later.",
+        "Adelanta o retrasa las letras de la radio.",
+        "提前或延后电台歌词。",
+    ),
+    "Le morceau vient de commencer": (
+        "The song just started",
+        "La canción acaba de empezar",
+        "歌曲刚开始",
+    ),
+    "Repartir de zéro": (
+        "Start over",
+        "Empezar de cero",
+        "从头开始",
+    ),
+    "Appuie au tout début d'un morceau pour afficher ses paroles sans attendre le suivant.": (
+        "Press at the very start of a song to show its lyrics without waiting for the next one.",
+        "Pulsa justo al inicio de una canción para mostrar su letra sin esperar a la siguiente.",
+        "在歌曲刚开始时按下，即可显示其歌词，无需等待下一首。",
+    ),
+    "Tests": (
+        "Tests",
+        "Pruebas",
+        "测试",
+    ),
+    "Pour voir le rendu tout de suite dans le jeu.": (
+        "To see the result in the game right away.",
+        "Para ver el resultado en el juego al instante.",
+        "立即在游戏中查看效果。",
+    ),
+    "Dossier de Cyberpunk 2077": (
+        "Cyberpunk 2077 folder",
+        "Carpeta de Cyberpunk 2077",
+        "Cyberpunk 2077 文件夹",
+    ),
+    "Morceau pris en cours : les paroles arrivent au suivant.": (
+        "Song caught midway: lyrics will come with the next one.",
+        "Canción ya empezada: las letras llegarán con la siguiente.",
+        "歌曲中途开始：歌词将从下一首开始显示。",
+    ),
+    "Liaison avec le mod": (
+        "Link with the mod",
+        "Conexión con el mod",
+        "与模组的连接",
+    ),
+    "En ce moment": (
+        "Right now",
+        "Ahora mismo",
+        "当前",
+    ),
+    "Vérifier": (
+        "Check",
+        "Comprobar",
+        "检查",
+    ),
+    "Affiche une ligne d'essai devant toi dans le jeu, sans musique.": (
+        "Shows a test line in front of you in the game, no music needed.",
+        "Muestra una línea de prueba delante de ti en el juego, sin música.",
+        "在游戏中你面前显示一行测试歌词，无需音乐。",
+    ),
+    "Vérifier que ça marche": (
+        "Check that it works",
+        "Comprobar que funciona",
+        "检查是否正常",
+    ),
+    "Rapport enregistré, envoie-le sur Discord : ": (
+        "Report saved, send it on Discord: ",
+        "Informe guardado, envíalo por Discord: ",
+        "报告已保存，请在 Discord 上发送：",
+    ),
+    "en attente": (
+        "waiting",
+        "en espera",
+        "等待中",
+    ),
+    "(voiture)": (
+        "(car)",
+        "(coche)",
+        "（车内）",
+    ),
+    "petits murs ignorés": (
+        "small walls ignored",
+        "paredes pequeñas ignoradas",
+        "忽略的小墙",
+    ),
+    "Aucune ligne affichée": (
+        "No line shown",
+        "Ninguna línea mostrada",
+        "未显示歌词",
+    ),
+    "Radio : jeu non connecté": (
+        "Radio: game not connected",
+        "Radio: juego no conectado",
+        "电台：游戏未连接",
+    ),
+    "Radio : désactivée": (
+        "Radio: off",
+        "Radio: desactivada",
+        "电台：已关闭",
+    ),
+    "Mise à jour du mod en attente": (
+        "Mod update pending",
+        "Actualización del mod pendiente",
+        "模组更新待完成",
+    ),
+    "Le jeu utilise encore l'ancienne version. Ferme-le : l'appli finit la mise à jour toute seule.": (
+        "The game is still using the old version. Close it: the app finishes the update by itself.",
+        "El juego aún usa la versión antigua. Ciérralo: la app termina la actualización sola.",
+        "游戏仍在使用旧版本。关闭游戏后，应用会自动完成更新。",
+    ),
+    "Musique de ton PC": (
+        "Music from your PC",
+        "Música de tu PC",
+        "电脑上的音乐",
+    ),
+    "Radio : ": (
+        "Radio: ",
+        "Radio: ",
+        "电台：",
+    ),
+    "Depuis {} s": (
+        "For {} s",
+        "Desde hace {} s",
+        "已 {} 秒",
+    ),
+    "Rapport impossible : ": (
+        "Could not save the report: ",
+        "No se pudo guardar el informe: ",
+        "无法保存报告：",
+    ),
+    "Le mod ne répond pas": (
+        "The mod is not answering",
+        "El mod no responde",
+        "模组没有响应",
+    ),
+    "Lance le jeu. S'il est déjà lancé, relance-le, ou clique sur « Reload all mods » dans la console CET.": (
+        "Launch the game. If it is already running, restart it, or click “Reload all mods” in the CET console.",
+        "Abre el juego. Si ya está abierto, reinícialo, o pulsa «Reload all mods» en la consola de CET.",
+        "启动游戏。如果已在运行，请重启游戏，或在 CET 控制台中点击“Reload all mods”。",
+    ),
+    "Le mod du jeu n'est pas à jour": (
+        "The mod in the game is out of date",
+        "El mod del juego no está actualizado",
+        "游戏中的模组不是最新版本",
+    ),
+    "L'appli a installé la nouvelle version : relance le jeu, ou clique sur « Reload all mods » dans la console CET.": (
+        "The app installed the new version: restart the game, or click “Reload all mods” in the CET console.",
+        "La app instaló la nueva versión: reinicia el juego, o pulsa «Reload all mods» en la consola de CET.",
+        "应用已安装新版本：请重启游戏，或在 CET 控制台中点击“Reload all mods”。",
+    ),
+    "Envoi des réglages…": (
+        "Sending settings…",
+        "Enviando ajustes…",
+        "正在发送设置…",
+    ),
+    "Connecté au mod": (
+        "Connected to the mod",
+        "Conectado al mod",
+        "已连接到模组",
+    ),
+    "Tout ce que tu changes ici s'applique en direct.": (
+        "Everything you change here applies live.",
+        "Todo lo que cambies aquí se aplica al instante.",
+        "你在这里的所有更改都会实时生效。",
+    ),
+    "Le mod Cyberpunk, réglé d'ici pendant que tu joues.": (
+        "The Cyberpunk mod, tuned from here while you play.",
+        "El mod de Cyberpunk, ajustado desde aquí mientras juegas.",
+        "Cyberpunk 模组，游戏时在这里调整。",
+    ),
 }
