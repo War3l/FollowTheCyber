@@ -1,0 +1,384 @@
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QGridLayout
+from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QSlider
+from PyQt6.QtWidgets import QWidget
+
+from followthelyrics import i18n
+from followthelyrics.system import cyber_mod
+from followthelyrics.ui import widgets
+
+TOGGLE_ROWS: tuple[tuple[str, str, str | None], ...] = (
+    ("enabled", "Paroles dans le jeu", "Coupe tout l'affichage du mod."),
+    (
+        "walls",
+        "Taguer sur les murs",
+        "Les paroles se posent sur les grands murs autour de toi.",
+    ),
+    (
+        "tags",
+        "Vraies lettres sur les murs",
+        "Des lettres posées dans le monde, comme un tag.",
+    ),
+)
+FLIP_ROWS: tuple[tuple[str, str, str | None], ...] = (
+    ("rotflip", "Inverser l'inclinaison sur les murs", None),
+    ("flipy", "Inverser la hauteur", None),
+)
+CHOICE_ROWS: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
+    (
+        "open",
+        "Sans grand mur",
+        {"sky": "Lettres 3D", "air": "Textes flottants", "fake": "Faux murs"},
+        "Lettres 3D : de vraies lettres en relief posées en arc dans les coins "
+        "de ta vue, fixes même quand tu passes dedans. Sinon des textes qui te "
+        "suivent, ou des faux murs plantés dans le décor.",
+    ),
+    (
+        "style",
+        "Style des lettres 3D",
+        {"kinetic": "Cinétique", "karaoke": "Karaoké"},
+        "Cinétique : les mots apparaissent un par un au fil du chant. "
+        "Karaoké : toute la ligne est là en transparent et s'allume mot "
+        "par mot.",
+    ),
+    (
+        "color",
+        "Couleur des lettres",
+        {"sky": "Couleur du ciel", "album": "Album", "white": "Blanc"},
+        None,
+    ),
+    (
+        "font",
+        "Police",
+        {"rajdhani": "Rajdhani", "orbitron": "Orbitron"},
+        None,
+    ),
+)
+SLIDER_ROWS = (
+    ("size", "Taille", 100, "{:.2f}"),
+    ("glow", "Glow", 1000, "{:.2f}"),
+    ("pos", "Correction position", 100, "{:.2f}"),
+)
+TESTS = (
+    ("test_line", "Tester une ligne"),
+    ("test_chorus", "Tester un refrain"),
+    ("test_sky", "Message dans le ciel"),
+    ("clear_tags", "Effacer les tags"),
+)
+
+
+def label(text, role):
+    w = QLabel(text)
+    w.setProperty("role", role)
+    w.setWordWrap(True)
+    return w
+
+
+class CyberPage:
+    def __init__(self, link, card, button, hbox):
+        self.link = link
+        self.Card = card
+        self.button = button
+        self.hbox = hbox
+        self.syncing = False
+        self.toggles = {}
+        self.choices = {}
+        self.sliders = {}
+
+    def cards(self):
+        return [
+            self.build_status(),
+            self.build_now(),
+            self.build_display(),
+            self.build_radio(),
+            self.build_tests(),
+        ]
+
+    def build_status(self):
+        c = self.Card()
+        c.add(label(i18n.tr("Liaison avec le mod"), "section"))
+        self.link_lbl = label("", "nptitle")
+        c.add(self.link_lbl)
+        self.link_hint = label("", "hint")
+        c.add(self.link_hint)
+        grid = QWidget()
+        lay = QGridLayout(grid)
+        lay.setContentsMargins(0, 4, 0, 0)
+        lay.setHorizontalSpacing(18)
+        lay.setVerticalSpacing(6)
+        self.facts = {}
+        for n, (key, name) in enumerate(
+            (
+                ("status", "État"),
+                ("renderer", "Rendu"),
+                ("walls_info", "Murs"),
+                ("surfaces", "Surfaces autour"),
+                ("aim", "Surface visée"),
+                ("speed", "Vitesse"),
+                ("tags", "Lettres posées"),
+                ("tag_info", "Tags"),
+            )
+        ):
+            name_lbl = label(i18n.tr(name), "hint")
+            value = label("—", "rowtitle")
+            value.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            lay.addWidget(name_lbl, n, 0, Qt.AlignmentFlag.AlignTop)
+            lay.addWidget(value, n, 1)
+            self.facts[key] = value
+        lay.setColumnStretch(1, 1)
+        c.add(grid)
+        return c
+
+    def build_now(self):
+        c = self.Card()
+        c.add(label(i18n.tr("En ce moment"), "section"))
+        self.now_title = label("", "nptitle")
+        c.add(self.now_title)
+        self.now_source = label("", "hint")
+        c.add(self.now_source)
+        self.now_line = label("", "rowtitle")
+        c.add(self.now_line)
+        return c
+
+    def build_display(self):
+        c = self.Card(i18n.tr("Dans le jeu"))
+        for key, name, hint in TOGGLE_ROWS:
+            self.add_toggle(c, key, name, hint)
+        for key, name, options, hint in CHOICE_ROWS:
+            seg = widgets.Segmented({k: i18n.tr(v) for k, v in options.items()})
+            seg.changed.connect(lambda v, k=key: self.on_change(k, v))
+            c.add_row(i18n.tr(name), seg, i18n.tr(hint) if hint else None)
+            self.choices[key] = seg
+        for key, name, mult, fmt in SLIDER_ROWS:
+            lo, hi = cyber_mod.NUMBERS[key]
+            s = QSlider(Qt.Orientation.Horizontal)
+            s.setRange(round(lo * mult), round(hi * mult))
+            s.setFixedWidth(240)
+            value = QLabel()
+            value.setProperty("role", "value")
+            value.setFixedWidth(52)
+            value.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            s.valueChanged.connect(
+                lambda v, lbl=value, m=mult, f=fmt: lbl.setText(f.format(v / m))
+            )
+            s.sliderReleased.connect(
+                lambda k=key, sl=s, m=mult: self.on_change(k, sl.value() / m)
+            )
+            s.valueChanged.connect(
+                lambda v, k=key, sl=s, m=mult: (
+                    None
+                    if self.syncing or sl.isSliderDown()
+                    else self.on_change(k, v / m)
+                )
+            )
+            c.add_row(i18n.tr(name), self.hbox(s, value, stretch=False))
+            self.sliders[key] = (s, value, mult, fmt)
+        for key, name, hint in FLIP_ROWS:
+            self.add_toggle(c, key, name, hint)
+        return c
+
+    def build_radio(self):
+        c = self.Card(
+            i18n.tr("Radio du jeu"),
+            i18n.tr(
+                "Quand une radio passe dans le jeu et que rien d'autre ne "
+                "joue sur ton PC, les paroles du morceau s'affichent. Le "
+                "morceau doit commencer pendant que tu écoutes : s'il était "
+                "déjà en cours, les paroles attendent le suivant."
+            ),
+        )
+        self.add_toggle(c, "radio", "Paroles de la radio du jeu", None)
+        self.radio_lbl = label("", "rowtitle")
+        c.add(self.radio_lbl)
+        self.radio_hint = label("", "hint")
+        c.add(self.radio_hint)
+        lo, hi = cyber_mod.RADIO_OFFSET
+        self.offset = QSlider(Qt.Orientation.Horizontal)
+        self.offset.setRange(round(lo * 4), round(hi * 4))
+        self.offset.setFixedWidth(240)
+        self.offset_lbl = QLabel()
+        self.offset_lbl.setProperty("role", "value")
+        self.offset_lbl.setFixedWidth(64)
+        self.offset_lbl.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.offset.valueChanged.connect(self.on_offset)
+        c.add_row(
+            i18n.tr("Calage de la radio"),
+            self.hbox(self.offset, self.offset_lbl, stretch=False),
+            i18n.tr("Avance ou retarde les paroles de la radio."),
+        )
+        restart = self.button(i18n.tr("Le morceau vient de commencer"))
+        restart.clicked.connect(lambda: self.link.command("radio_restart"))
+        c.add_row(
+            i18n.tr("Repartir de zéro"),
+            restart,
+            i18n.tr(
+                "Appuie au tout début d'un morceau pour afficher ses paroles "
+                "sans attendre le suivant."
+            ),
+        )
+        return c
+
+    def build_tests(self):
+        c = self.Card(
+            i18n.tr("Tests"),
+            i18n.tr("Pour voir le rendu tout de suite dans le jeu."),
+        )
+        row: list = []
+        for name, text in TESTS:
+            b = self.button(i18n.tr(text), "main" if not row else "ghost")
+            b.clicked.connect(lambda _=False, n=name: self.link.command(n))
+            row.append(b)
+        c.add(self.hbox(*row))
+        return c
+
+    def add_toggle(self, card, key, name, hint):
+        t = widgets.Toggle()
+        t.toggled.connect(lambda on, k=key: self.on_change(k, bool(on)))
+        card.add_row(i18n.tr(name), t, i18n.tr(hint) if hint else None)
+        self.toggles[key] = t
+
+    def on_change(self, key, value):
+        if self.syncing:
+            return
+        self.link.set(key, value)
+
+    def on_offset(self, v):
+        self.offset_lbl.setText(f"{v / 4:+.2f} s")
+        if not self.syncing:
+            self.link.set_offset(v / 4)
+
+    def sync(self):
+        self.syncing = True
+        try:
+            values = self.link.values
+            for key, t in self.toggles.items():
+                if t.isChecked() != values[key]:
+                    t.setChecked(values[key])
+            for key, seg in self.choices.items():
+                seg.set_value(values[key])
+            for key, (s, value, mult, fmt) in self.sliders.items():
+                if not s.isSliderDown():
+                    s.setValue(round(values[key] * mult))
+                    value.setText(fmt.format(values[key]))
+            off = self.link.cfg.get("cyber_radio_offset", 0.0)
+            self.offset.setValue(round(off * 4))
+            self.offset_lbl.setText(f"{off:+.2f} s")
+        finally:
+            self.syncing = False
+
+    def refresh(self, overlay):
+        self.sync()
+        link = self.link
+        st = link.state or {}
+        if link.bridge.folder is None:
+            self.link_lbl.setText(i18n.tr("Cyberpunk pas encore trouvé"))
+            self.link_hint.setText(
+                i18n.tr(
+                    "Lance le jeu et mets-le au premier plan une fois : "
+                    "l'appli retient ensuite où il est installé."
+                )
+            )
+        elif not link.connected():
+            self.link_lbl.setText(i18n.tr("Le mod ne répond pas"))
+            self.link_hint.setText(
+                i18n.tr(
+                    "Le jeu est fermé, ou le mod n'est pas à jour : dans la "
+                    "console CET, clique sur « Reload all mods »."
+                )
+            )
+        elif st.get("rev") != str(link.rev):
+            self.link_lbl.setText(i18n.tr("Envoi des réglages…"))
+            self.link_hint.setText("")
+        else:
+            self.link_lbl.setText(i18n.tr("Connecté au mod"))
+            self.link_hint.setText(
+                i18n.tr("Tout ce que tu changes ici s'applique en direct.")
+            )
+        live = link.connected()
+        tags = (
+            f"{st.get('tags_live', '0')} ({st.get('tags_queue', '0')} "
+            + i18n.tr("en attente")
+            + ")"
+        )
+        speed = st.get("speed", "0") + " km/h"
+        if st.get("in_car") == "1":
+            speed += " " + i18n.tr("(voiture)")
+        surfaces = (
+            f"{st.get('surfaces', '0')} · "
+            + i18n.tr("petits murs ignorés")
+            + f" : {st.get('small_walls', '0')}"
+        )
+        for key, text in (
+            ("status", st.get("status", "")),
+            ("renderer", st.get("renderer", "")),
+            ("walls_info", st.get("walls_info", "")),
+            ("surfaces", surfaces),
+            ("aim", st.get("aim", "")),
+            ("speed", speed),
+            ("tags", tags),
+            ("tag_info", st.get("tag_info", "")),
+        ):
+            self.facts[key].setText(text if live and text else "—")
+        t = overlay.track
+        if t is None:
+            self.now_title.setText(i18n.tr("Aucune musique"))
+            self.now_source.setText("")
+        else:
+            self.now_title.setText(
+                t.title + (f" · {t.artist}" if t.artist else "")
+            )
+            if t.app == cyber_mod.RADIO_APP:
+                self.now_source.setText(
+                    i18n.tr("Radio du jeu")
+                    + (f" · {t.album}" if t.album else "")
+                )
+            else:
+                self.now_source.setText(i18n.tr("Musique de ton PC"))
+        line = st.get("line", "") if live else ""
+        self.now_line.setText(
+            ("« " + line + " »") if line else i18n.tr("Aucune ligne affichée")
+        )
+        self.refresh_radio(st, live)
+
+    def refresh_radio(self, st, live):
+        if not live:
+            self.radio_lbl.setText(i18n.tr("Radio : jeu non connecté"))
+            self.radio_hint.setText("")
+            return
+        if not self.link.values["radio"]:
+            self.radio_lbl.setText(i18n.tr("Radio : désactivée"))
+            self.radio_hint.setText("")
+            return
+        if st.get("radio_on") != "1":
+            self.radio_lbl.setText(
+                i18n.tr("Radio : ") + st.get("radio_info", "")
+            )
+            self.radio_hint.setText("")
+            return
+        name = st.get("radio_track", "")
+        station = st.get("radio_station", "")
+        self.radio_lbl.setText(
+            f"{station} · {name}" if station else name or "?"
+        )
+        raw = st.get("radio_raw", "")
+        hint = ""
+        if st.get("radio_fresh") != "1":
+            hint = i18n.tr(
+                "Morceau pris en cours : les paroles arrivent au suivant."
+            )
+        else:
+            try:
+                secs = int(float(st.get("radio_elapsed", "0")))
+            except ValueError:
+                secs = 0
+            hint = i18n.tr("Depuis {} s").format(secs)
+        if raw and raw != name:
+            hint += f"  ·  {raw}"
+        self.radio_hint.setText(hint)

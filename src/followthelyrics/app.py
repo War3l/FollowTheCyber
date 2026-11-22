@@ -27,6 +27,7 @@ from followthelyrics.overlay import window
 from followthelyrics.playback import audio
 from followthelyrics.playback import sites
 from followthelyrics.playback import worker
+from followthelyrics.system import cyber_mod
 from followthelyrics.system import game_bridge
 from followthelyrics.system import hotkeys
 from followthelyrics.system import install
@@ -65,6 +66,13 @@ class App:
         self.exclusive = False
         self.exclusive_tip = ""
         self.game_bridge = game_bridge.GameBridge()
+        self.cyber = None
+        if cyber_mod.enabled():
+            self.cyber = cyber_mod.CyberLink(
+                self.cfg,
+                self.game_bridge,
+                lambda: settings.save_config(self.cfg),
+            )
         self.check_profile()
 
         self.demo = False
@@ -91,6 +99,11 @@ class App:
         self.worker.translated.connect(self.w_translated)
         self.worker.upgrading.connect(self.overlay.on_upgrading)
         self.worker.cover.connect(self.w_cover)
+        if self.cyber is not None:
+            self.worker.radio = self.cyber.radio
+            self.cyber_timer = QTimer()
+            self.cyber_timer.timeout.connect(self.cyber.poll)
+            self.cyber_timer.start(400)
         self.worker.start()
 
         self.beat_bridge = worker.BeatBridge()
@@ -478,6 +491,7 @@ class App:
             upcoming,
             line.chorus,
             game_bridge.words_sung(line, pos),
+            o.accent[0].name() if o.accent else "",
         )
 
     def set_cfg(self, key, value):

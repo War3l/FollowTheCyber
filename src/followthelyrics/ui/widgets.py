@@ -288,6 +288,15 @@ def draw_icon(p, name, rect, color, width=1.7):
         p.setPen(Qt.PenStyle.NoPen)
         for x in (5.4, 8.5, 11.5, 14.6):
             p.drawEllipse(QPointF(x, 8.4), 0.95, 0.95)
+    elif name == "cyber":
+        path = QPainterPath(QPointF(11.5, 2))
+        path.lineTo(4.5, 11.2)
+        path.lineTo(9.6, 11.2)
+        path.lineTo(8.3, 18)
+        path.lineTo(15.5, 8.6)
+        path.lineTo(10.4, 8.6)
+        path.closeSubpath()
+        p.drawPath(path)
     elif name == "sliders":
         for y, x in ((5, 7), (10, 13), (15, 8.5)):
             p.drawLine(QPointF(2.8, y), QPointF(x - 2.6, y))

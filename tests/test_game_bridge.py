@@ -24,7 +24,28 @@ def test_writes_current_line_into_the_mod_folder(tmp_path):
     bridge.feed("song#3", "Monte le son", "Encore\nune fois", True, 2)
 
     rows = read(mod)
-    assert rows[1:] == ["song#3", "1", "2", "Monte le son", "Encore une fois"]
+    assert rows[1:6] == ["song#3", "1", "2", "Monte le son", "Encore une fois"]
+    assert rows[6] == ""
+
+
+def test_sends_the_album_color(tmp_path):
+    exe, mod = make_game(tmp_path)
+    bridge = game_bridge.GameBridge(clock=lambda: 0.0)
+    bridge.attach(str(exe))
+
+    bridge.feed("song#3", "Monte le son", "", False, 1, "#FF3366")
+
+    assert read(mod)[6] == "#ff3366"
+
+
+def test_ignores_a_broken_color(tmp_path):
+    exe, mod = make_game(tmp_path)
+    bridge = game_bridge.GameBridge(clock=lambda: 0.0)
+    bridge.attach(str(exe))
+
+    bridge.feed("song#3", "Monte le son", "", False, 1, "rouge")
+
+    assert read(mod)[6] == ""
 
 
 def test_words_sung_follows_word_timing():

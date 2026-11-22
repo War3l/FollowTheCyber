@@ -13,6 +13,8 @@ from followthelyrics.playback import sites
 
 logger = logging.getLogger(__name__)
 
+RADIO_APP = "cyberpunk-radio"
+
 
 class MediaWorker(QThread):
     track = pyqtSignal(object)
@@ -47,6 +49,7 @@ class MediaWorker(QThread):
         self._upgrades = ThreadPoolExecutor(max_workers=1)
         self._playing_key = None
         self.media = media
+        self.radio = None
         self.guard = sites.SiteGuard(sites_off, sites_other, titles)
         self._stop = False
         self._cache = {}
@@ -80,6 +83,7 @@ class MediaWorker(QThread):
             except Exception:
                 logger.debug("run failed", exc_info=True)
                 np = None
+            np = self._with_radio(np)
             self.track.emit(np)
             seen = dict(self.guard.seen)
             if seen != last_seen:
@@ -112,6 +116,7 @@ class MediaWorker(QThread):
             if (
                 np
                 and np.key == last_key
+                and np.app != RADIO_APP
                 and cover_step < len(self.COVER_READS)
                 and now - changed_at >= self.COVER_READS[cover_step]
             ):
@@ -126,6 +131,16 @@ class MediaWorker(QThread):
                     self.cover.emit(np.key, data)
             time.sleep(0.4)
         pool.shutdown(wait=False)
+
+    def _with_radio(self, np):
+        if self.radio is None or (np is not None and np.playing):
+            return np
+        try:
+            radio = self.radio()
+        except Exception:
+            logger.debug("radio failed", exc_info=True)
+            return np
+        return radio if radio is not None else np
 
     def _fetch(self, np):
         try:

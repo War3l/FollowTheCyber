@@ -38,7 +38,9 @@ from followthelyrics import version
 from followthelyrics.config import settings
 from followthelyrics.desktop import ports
 from followthelyrics.playback import sites
+from followthelyrics.system import cyber_mod
 from followthelyrics.system import hotkeys
+from followthelyrics.ui import cyber_page
 from followthelyrics.ui import logos
 from followthelyrics.ui import widgets
 
@@ -104,6 +106,17 @@ PAGES = [
         "Démarrage, mises à jour, à propos.",
     ),
 ]
+if cyber_mod.enabled():
+    PAGES.insert(
+        5,
+        (
+            "cyber",
+            "Cyber",
+            "cyber",
+            "FollowTheCyber",
+            "Le mod Cyberpunk, réglé d'ici pendant que tu joues.",
+        ),
+    )
 
 
 class FontPreview(QWidget):
@@ -307,7 +320,8 @@ class Panel(QWidget):
         main.addLayout(ub)
         self.stack = QStackedWidget()
         self.pages = {}
-        for key, builder in (
+        self.cyber = None
+        builders = [
             ("home", self.build_home),
             ("display", self.build_display),
             ("style", self.build_style),
@@ -315,7 +329,11 @@ class Panel(QWidget):
             ("games", self.build_games),
             ("keys", self.build_keys),
             ("general", self.build_general),
-        ):
+        ]
+        if app.cyber is not None:
+            self.cyber = cyber_page.CyberPage(app.cyber, Card, button, hbox)
+            builders.insert(5, ("cyber", self.cyber.cards))
+        for key, builder in builders:
             self.pages[key] = self.make_page(builder())
             self.stack.addWidget(self.pages[key])
         main.addWidget(self.stack, 1)
@@ -1320,6 +1338,8 @@ class Panel(QWidget):
     def refresh(self):
         if not self.isVisible():
             return
+        if self.cyber is not None and self.nav.key() == "cyber":
+            self.cyber.refresh(self.app.overlay)
         o = self.app.overlay
         self.refresh_sources()
         self.refresh_web()

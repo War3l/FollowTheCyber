@@ -11,7 +11,7 @@ local BASE_FONT = 64
 local CHORUS_FONT = 104
 
 local FONTS = {
-    { name = "Rajdhani", path = "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily", style = "Semi-Bold" },
+    { name = "Rajdhani", path = "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily", style = "Bold" },
     { name = "Orbitron", path = "base\\gameplay\\gui\\fonts\\orbitron\\orbitron.inkfontfamily", style = "Bold" },
 }
 
@@ -37,7 +37,7 @@ end
 
 local SCAN = {}
 for _, el in ipairs({ -10, 2, 16, 34, 55 }) do
-    for yaw = -70, 70, 10 do
+    for yaw = -44, 44, 8 do
         SCAN[#SCAN + 1] = { yaw, el }
     end
 end
@@ -46,11 +46,28 @@ for _, el in ipairs({ 2, 10, 20 }) do
         SCAN[#SCAN + 1] = { yaw, el }
     end
 end
+for _, el in ipairs({ -2, 5, 12 }) do
+    for yaw = -35, 35, 5 do
+        SCAN[#SCAN + 1] = { yaw, el }
+    end
+end
+for _, el in ipairs({ -4, -7, -11, -16, -24 }) do
+    for yaw = -40, 40, 10 do
+        SCAN[#SCAN + 1] = { yaw, el, true }
+    end
+end
 local SCAN_PER_FRAME = 10
 local SCAN_RANGE = 32
 local SCAN_MAX = 90
 local SCAN_FRESH = 1.2
-local OCCLUDERS = { "Static", "Dynamic", "Vehicle", "Terrain", "Destructible", "Foliage" }
+local OCCLUDERS = {
+    "Static", "Dynamic", "Vehicle", "Terrain", "Destructible", "FoliageDestructible", "Interaction",
+    "Collider", "Debris", "PlayerBlocker", "NetworkDevice", "DestructibleCluster", "Visibility",
+}
+local BAD_SURFACES = {
+    "glass", "neon", "screen", "light", "emiss", "holo", "led", "monitor", "display", "lamp", "sign", "electronic",
+}
+local OCCLUDE_GAP = 0.08
 local OCCLUDE_EVERY = 0.12
 local OCCLUDE_FADE = 10
 local CAR_SKIP = 4.5
@@ -82,6 +99,177 @@ local VIRTUAL_LETTER = 0.42
 local VIRTUAL_ROW = 4.5
 local VIRTUAL_CARRY = 0.85
 local VIRTUAL_FAR = 40
+local VIRTUAL_SPOTS = {}
+for _, depth in ipairs({ 1, 1.4, 1.9, 2.6 }) do
+    for _, v in ipairs({ 0.5, 0.25, 0.75 }) do
+        for _, u in ipairs({ 0.5, 0.22, 0.78 }) do
+            VIRTUAL_SPOTS[#VIRTUAL_SPOTS + 1] = { u, v, depth }
+        end
+    end
+end
+local VIRTUAL_FOV_X = 0.62
+local VIRTUAL_FOV_Y = 0.36
+local SPREAD_W = 0.45
+local FLOOR_PENALTY = 8
+local FLOOR_LETTER = 1.25
+local TAG_FAR = 55
+local SURFACE_WAIT = 0.5
+
+
+local K = {
+    RUN_AHEAD = 1.8,
+    CENTER_W = 1.0,
+    RUN_CENTER = 0.32,
+    AIR_FONT = 150,
+    AIR_CHORUS_FONT = 170,
+    AIR_HEIGHT = 0.65,
+    AIR_D = 9,
+    AIR_NEAR = 4,
+    AIR_LEAD = 2.2,
+    AIR_FAR = 40,
+    AIR_RISE = 0.16,
+    AIR_CARRY = 0.55,
+    AIR_CLOSE = 3,
+    AIR_POP = 0.45,
+    AIR_BEND = 0.3,
+    AIR_BEND_LIVELY = 0.55,
+    AIR_BOB_SPEED = 2.1,
+    AIR_SWAP = 0.22,
+    AIR_ARRIVE = 0.35,
+    MIX_AIR = 0.4,
+    BIG_W = 4,
+    BIG_W_PER_M = 0.2,
+    BIG_H = 2.2,
+    BIG_H_PER_M = 0.08,
+    PRELOAD_DEPTH = 60,
+    PRELOAD_MOVE = 600,
+    PRELOAD_EVERY = 2,
+    SKY_D = 15,
+    SKY_RISE = 0.2,
+    SKY_HEIGHT = 2.4,
+    SIDE_D = 8,
+    SIDE_TAN = 0.3,
+    SIDE_ANGLE = 50,
+    SIDE_Z = -0.3,
+    SIDE_H = 0.55,
+    SIDE_H_PER_M = 0.065,
+    SIDE_W = 6.5,
+    SIDE_BEND = 7,
+    SIDE_BEND_LIVELY = 4.5,
+    SIDE_EDGE = 0.04,
+    SIDE_MAX_SCALE = 1.15,
+    SIDE_ROWS = 3,
+    SIDE_FLOOR = 0.6,
+    SIDE_BOTTOM = 0.1,
+    CLOUD_PUFFS = 6,
+    CLOUD_JITTER = 0.08,
+    CLOUD_PUFF_ALPHA = 0.24,
+    CLOUD_PUFF_SCALE = 0.2,
+    CLOUD_CORE = 0.5,
+    CLOUD_D = 240,
+    CLOUD_ANGLE = 2.2,
+    CLOUD_ROW_DEG = 32,
+    CLOUD_ROWS = 3,
+    CLOUD_ABOVE = 12,
+    CLOUD_LOW = 12,
+    CLOUD_HIGH = 30,
+    CLOUD_TILT = 4,
+    CLOUD_WAVE = 0.07,
+    CLOUD_STEP = 0.1,
+    CLOUD_INK = 0.7,
+    CLOUD_HOLD = 12,
+    CLOUD_FADE = 12,
+    CLOUD_GROW = 0.012,
+    CLOUD_BLOW = 1.4,
+    CLOUD_WIND = 0.9,
+    CLOUD_OCC_EVERY = 0.3,
+    CLOUD_OCCLUDERS = { "Static", "Terrain" },
+    CLOUD_KEYS = {
+        { 0, 0.62, 0.58, 0.8, 0.55 },
+        { 5, 0.62, 0.58, 0.8, 0.55 },
+        { 6.5, 1, 0.8, 0.74, 0.85 },
+        { 9, 0.96, 0.97, 1, 0.9 },
+        { 17, 0.97, 0.95, 0.92, 0.9 },
+        { 19.5, 1, 0.72, 0.58, 0.85 },
+        { 21, 0.7, 0.62, 0.86, 0.6 },
+        { 24, 0.62, 0.58, 0.8, 0.55 },
+    },
+    FAKE_D = 13,
+    FAKE_LEAD = 1.6,
+    FAKE_SIDE = 0.24,
+    FAKE_ANGLE = 24,
+    FAKE_H = 0.8,
+    FAKE_H_PER_M = 0.075,
+    FAKE_FLOOR = 0.35,
+    FAKE_W = 7.5,
+    FAKE_ROWS = 3,
+    FAKE_CHORUS = 1.5,
+    FAKE_BACK = 0.62,
+    FAKE_FLAT = 10000,
+    CONTROL = "control.txt",
+    STATE = "state.txt",
+    CONTROL_EVERY = 0.25,
+    STATE_EVERY = 0.5,
+    RADIO_EVERY = 1.0,
+    SKY3_D = 9,
+    SKY3_WORD_SEC = 0.4,
+    SKY3_LINGER = 0.8,
+    SKY3_AHEAD = 1.5,
+    SKY3_FAR = 34,
+    SKY3_CAR_NEAR = 8,
+    SKY3_CARRY = 0.8,
+    SKY3_OCCLUDERS = { "Static", "Terrain", "Vehicle", "Destructible" },
+    SKY3_SEE_THROUGH = { "fence", "grill", "grid", "mesh", "chain", "wire", "net", "rail", "glass", "foliage", "leaf", "decal" },
+    SKY3_HIDE_AFTER = 0.3,
+    SKY3_KINETIC_LIFT = 0.35,
+    SKY3_KINETIC_POP = 0.3,
+    SKY3_FAST = 15,
+    SKY3_NARROW_YAW = 0.5,
+    SKY3_NARROW_ELEV = 0.3,
+    SKY3_NEAR = 3,
+    SKY3_ANGLE = 2.5,
+    SKY3_ROW_DEG = 30,
+    SKY3_ROWS = 2,
+    SKY3_ONE_ROW = 1.4,
+    SKY3_MIN_K = 0.55,
+    SKY3_SPOTS = { { -16, 8 }, { 15, -5 }, { 16, 8 }, { -15, -5 }, { 0, 11 } },
+    SKY3_CHORUS = 1.3,
+    SKY3_FLOOR = 0.35,
+    SKY3_DEPTH = 0.28,
+    SKY3_SINK = 0.1,
+    SKY3_LAYERS = 5,
+    SKY3_FAINT = 0.25,
+    SKY3_POP = 0.35,
+    SKY3_STAGGER = 0.035,
+    SKY3_HAZE_FROM = 30,
+    SKY3_HAZE_TO = 80,
+    SKY3_OCC_EVERY = 0.15,
+    SKY3_MAX_SCALE = 14,
+    SKY3_EXACT = 7,
+    SKY3_CLOSE = 0.4,
+    SKY3_REPLACE = 1.0,
+    SKY3_KEYS = {
+        { 0, 0.80, 0.74, 1.00 },
+        { 5, 0.80, 0.74, 1.00 },
+        { 6.5, 1.00, 0.80, 0.66 },
+        { 9, 1.00, 0.96, 0.90 },
+        { 16.5, 1.00, 0.96, 0.90 },
+        { 18.5, 1.00, 0.78, 0.58 },
+        { 20.5, 0.86, 0.72, 0.98 },
+        { 24, 0.80, 0.74, 1.00 },
+    },
+}
+
+local F = {}
+
+local AIR_GLOW = {}
+for i = 0, 5 do
+    local a = i * math.pi / 3
+    AIR_GLOW[#AIR_GLOW + 1] = { math.cos(a) * 3, math.sin(a) * 3, 1.0 }
+end
+local SHRINK = { 1, 0.8 }
+local TAG_SCAN = 60
+local SPREAD_CAP = 8
 
 local MAX_WIDTH = 0.75
 local MAX_HEIGHT = 0.16
@@ -114,6 +302,10 @@ local Mod = {
     hud = "?",
     font = 1,
     flipY = false,
+    openMode = "air",
+    skyStyle = "kinetic",
+    radio = true,
+    radioInfo = "pas encore regardé",
     texts = {},
     hits = {},
     scanIdx = 0,
@@ -132,6 +324,98 @@ local Mod = {
     spot = 0,
     overlay = false,
     lastSurface = nil,
+}
+
+local TAG_STEP = 0.05
+local TAG_WORD_TIME = 0.35
+local TAG_PER_FRAME = 10
+local TAG_KEEP_LINES = 5
+local TAG_LIFE = 45
+local TAG_MAX_LIVE = 320
+local TAG_RESERVE = 30
+
+local GLYPHS_OK, GLYPHS = pcall(require, "glyphs")
+if not GLYPHS_OK or type(GLYPHS) ~= "table" then
+    GLYPHS = nil
+end
+Mod.tags = GLYPHS ~= nil
+Mod.colorMode = 2
+Mod.albumColor = nil
+local COLOR_MODES = { "Blanc", "Couleur de l'album", "Couleur du ciel" }
+
+local function hexColor(text)
+    if type(text) ~= "string" or not text:match("^#%x%x%x%x%x%x$") then
+        return nil
+    end
+    return tonumber(text:sub(2, 3), 16), tonumber(text:sub(4, 5), 16), tonumber(text:sub(6, 7), 16)
+end
+
+local function pickColor()
+    if not GLYPHS or not GLYPHS.colors then
+        return "b"
+    end
+    local r, g, b = hexColor(Mod.albumColor)
+    if Mod.colorMode ~= 2 or not r then
+        return GLYPHS.colors[1].code
+    end
+    local top = math.max(r, g, b, 1)
+    local low = math.min(r, g, b)
+    if (top - low) / top < 0.22 then
+        return GLYPHS.colors[1].code
+    end
+    r, g, b = r * 255 / top, g * 255 / top, b * 255 / top
+    local best, bestD = GLYPHS.colors[1].code, math.huge
+    for k, c in ipairs(GLYPHS.colors) do
+        if k > 1 then
+            local d = (c.r - r) ^ 2 + (c.g - g) ^ 2 + (c.b - b) ^ 2
+            if d < bestD then
+                best, bestD = c.code, d
+            end
+        end
+    end
+    return best
+end
+
+local function glyphSuffix(virtual, color)
+    if not GLYPHS or not GLYPHS.colors then
+        return ""
+    end
+    return "_w" .. (color or "b")
+end
+
+local function quatFromBasis(f)
+    local xx, xy, xz = f.ny * f.uz - f.nz * f.uy, f.nz * f.ux - f.nx * f.uz, f.nx * f.uy - f.ny * f.ux
+    local m00, m01, m02 = xx, f.nx, f.ux
+    local m10, m11, m12 = xy, f.ny, f.uy
+    local m20, m21, m22 = xz, f.nz, f.uz
+    local tr = m00 + m11 + m22
+    local i, j, k, r
+    if tr > 0 then
+        local q = math.sqrt(tr + 1) * 2
+        r, i, j, k = 0.25 * q, (m21 - m12) / q, (m02 - m20) / q, (m10 - m01) / q
+    elseif m00 > m11 and m00 > m22 then
+        local q = math.sqrt(1 + m00 - m11 - m22) * 2
+        r, i, j, k = (m21 - m12) / q, 0.25 * q, (m01 + m10) / q, (m02 + m20) / q
+    elseif m11 > m22 then
+        local q = math.sqrt(1 + m11 - m00 - m22) * 2
+        r, i, j, k = (m02 - m20) / q, (m01 + m10) / q, 0.25 * q, (m12 + m21) / q
+    else
+        local q = math.sqrt(1 + m22 - m00 - m11) * 2
+        r, i, j, k = (m10 - m01) / q, (m02 + m20) / q, (m12 + m21) / q, 0.25 * q
+    end
+    return Quaternion.new({ i = i, j = j, k = k, r = r })
+end
+Mod.tagQueue = {}
+Mod.oldLines = {}
+Mod.reserved = {}
+Mod.tagLive = 0
+Mod.tagInfo = GLYPHS and "prêt" or "lettres introuvables (glyphs.lua)"
+
+local UPPER = {
+    ["à"] = "À", ["â"] = "Â", ["ä"] = "Ä", ["á"] = "Á", ["ç"] = "Ç", ["é"] = "É", ["è"] = "È",
+    ["ê"] = "Ê", ["ë"] = "Ë", ["í"] = "Í", ["î"] = "Î", ["ï"] = "Ï", ["ó"] = "Ó", ["ô"] = "Ô",
+    ["ö"] = "Ö", ["ú"] = "Ú", ["ù"] = "Ù", ["û"] = "Û", ["ü"] = "Ü", ["ÿ"] = "Ÿ", ["ñ"] = "Ñ",
+    ["æ"] = "Æ", ["œ"] = "Œ", ["‘"] = "’", ["`"] = "'", ["“"] = "\"", ["”"] = "\"",
 }
 
 local atan2 = math.atan2 or function(y, x)
@@ -160,9 +444,32 @@ local function utf8chars(s)
     return out
 end
 
+local function tagLetter(ch)
+    if GLYPHS and GLYPHS.adv[ch] then
+        return ch, GLYPHS.adv[ch]
+    end
+    local up = UPPER[ch] or (#ch == 1 and string.upper(ch)) or ch
+    if GLYPHS and GLYPHS.adv[up] then
+        return up, GLYPHS.adv[up]
+    end
+    return nil, GLYPHS and GLYPHS.space or 0.27
+end
+
+local function snapLetter(letter)
+    local cell = letter * GLYPHS.cellPerEm
+    local best, bestD = 1, math.huge
+    for i, c in ipairs(GLYPHS.cells) do
+        local d = math.abs(math.log(c / cell))
+        if d < bestD then
+            best, bestD = i, d
+        end
+    end
+    return GLYPHS.cells[best] / GLYPHS.cellPerEm, best
+end
+
 local function splitWords(text)
     local words = {}
-    for w in string.gmatch(text, "%S+") do
+    for w in string.gmatch(text, "[^ \t\r\n]+") do
         words[#words + 1] = w
     end
     return words
@@ -258,6 +565,17 @@ local function carry(dx, dy, dz)
     for _, t in ipairs(Mod.texts) do
         if not t.wordMode then
             shift(t, dx, dy, dz, k)
+        elseif t.air then
+            if t.air.world3d then
+                if Mod.inCar then
+                    shift(t.air, dx, dy, dz, K.SKY3_CARRY)
+                    for _, old in ipairs(t.oldAirs or {}) do
+                        shift(old, dx, dy, dz, K.SKY3_CARRY)
+                    end
+                end
+            elseif not t.air.fake then
+                shift(t.air, dx, dy, dz, k * K.AIR_CARRY)
+            end
         elseif t.wordBoxes then
             local kv = k * VIRTUAL_CARRY
             for _, wb in ipairs(t.wordBoxes) do
@@ -304,6 +622,19 @@ local function visibleAt(x, y, z, cam, margin)
     return u, v
 end
 
+local function badSurface(mat)
+    if type(mat) ~= "string" or mat == "" then
+        return false
+    end
+    local low = string.lower(mat)
+    for _, word in ipairs(BAD_SURFACES) do
+        if string.find(low, word, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
 local function raycast(ax, ay, az, bx, by, bz, group)
     local ok, hit, res = pcall(function()
         return Game.GetSpatialQueriesSystem():SyncRaycastByCollisionGroup(
@@ -330,7 +661,11 @@ local function raycast(ax, ay, az, bx, by, bz, group)
     if nl < 0.001 then
         return nil
     end
-    return { x = p.x, y = p.y, z = p.z, nx = n.x / nl, ny = n.y / nl, nz = n.z / nl }
+    local mat
+    pcall(function()
+        mat = Game.NameToString(res.material)
+    end)
+    return { x = p.x, y = p.y, z = p.z, nx = n.x / nl, ny = n.y / nl, nz = n.z / nl, mat = mat }
 end
 
 local function blocked(ax, ay, az, bx, by, bz)
@@ -354,7 +689,7 @@ end
 local function hiddenFrom(cam, px, py, pz, f)
     local ox, oy, oz = px, py, pz
     if f and not f.virtual then
-        ox, oy, oz = px + f.nx * 0.3, py + f.ny * 0.3, pz + f.nz * 0.3
+        ox, oy, oz = px + f.nx * OCCLUDE_GAP, py + f.ny * OCCLUDE_GAP, pz + f.nz * OCCLUDE_GAP
     end
     local dx, dy, dz = ox - cam.x, oy - cam.y, oz - cam.z
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -378,7 +713,7 @@ local function surfaceAt(cam, px, py, pz, f)
     local reach = (len + 0.6) / len
     local ax, ay, az = rayStart(cam, dx, dy, dz, len)
     local r = raycast(ax, ay, az, cam.x + dx * reach, cam.y + dy * reach, cam.z + dz * reach)
-    if not r then
+    if not r or badSurface(r.mat) then
         return false
     end
     local plane = (r.x - f.ox) * f.nx + (r.y - f.oy) * f.ny + (r.z - f.oz) * f.nz
@@ -395,14 +730,14 @@ end
 local function scanStep(cam, count)
     for _ = 1, count do
         Mod.scanIdx = Mod.scanIdx % #SCAN + 1
-        local yaw, el = SCAN[Mod.scanIdx][1], SCAN[Mod.scanIdx][2]
+        local yaw, el, low = SCAN[Mod.scanIdx][1], SCAN[Mod.scanIdx][2], SCAN[Mod.scanIdx][3]
         local a, e = math.rad(yaw), math.rad(el)
         local c, s = math.cos(a), math.sin(a)
         local ce = math.cos(e)
         local dx = (cam.fx * c - cam.fy * s) * ce
         local dy = (cam.fx * s + cam.fy * c) * ce
         local dz = math.sin(e)
-        local range = math.min(SCAN_MAX, SCAN_RANGE + (Mod.speed or 0) * 2)
+        local range = math.min(SCAN_MAX, (Mod.tags and TAG_SCAN or SCAN_RANGE) + (Mod.speed or 0) * 2)
         local skip = Mod.skip or 0
         local hit = raycast(
             cam.x + dx * skip,
@@ -413,10 +748,19 @@ local function scanStep(cam, count)
             cam.z + dz * range
         )
         local keep = nil
-        if hit and math.abs(hit.nz) < 0.35 then
+        if hit and badSurface(hit.mat) then
+            Mod.badSeen = (Mod.badSeen or 0) + 1
+            hit = nil
+        end
+        local wall = hit and math.abs(hit.nz) < 0.35
+        local floor = hit and hit.nz > 0.85 and Mod.tags and (low or not wall)
+        if wall or floor then
             local facing = -(dx * hit.nx + dy * hit.ny + dz * hit.nz)
             if facing > 0.2 then
-                keep = { x = hit.x, y = hit.y, z = hit.z, nx = hit.nx, ny = hit.ny, nz = hit.nz, at = Mod.clock }
+                keep = {
+                    x = hit.x, y = hit.y, z = hit.z, nx = hit.nx, ny = hit.ny, nz = hit.nz,
+                    at = Mod.clock, floor = not wall, mat = hit.mat,
+                }
             end
         end
         Mod.hits[Mod.scanIdx] = keep
@@ -424,6 +768,9 @@ local function scanStep(cam, count)
 end
 
 local function fontSizeOf(t)
+    if t.airLine then
+        return t.chorus and K.AIR_CHORUS_FONT or K.AIR_FONT
+    end
     return t.chorus and CHORUS_FONT or BASE_FONT
 end
 
@@ -515,13 +862,110 @@ local function buildWordInk(t)
     return true
 end
 
+local function buildWordTags(t)
+    t.root = nil
+    t.wordBoxes = {}
+    for i, word in ipairs(t.words) do
+        local letters = {}
+        for _, ch in ipairs(utf8chars(word)) do
+            local up, adv = tagLetter(ch)
+            letters[#letters + 1] = { ch = ch, tag = up, adv = adv }
+        end
+        t.wordBoxes[i] = { letters = letters }
+    end
+    t.tagMode = true
+    t.color = pickColor()
+    t.tagIds = { list = {} }
+    t.box = true
+    return true
+end
+
+local function despawnHolder(holder)
+    holder.dead = true
+    for _, id in ipairs(holder.list) do
+        pcall(function()
+            Game.GetStaticEntitySystem():DespawnEntity(id)
+        end)
+        if not holder.preload then
+            Mod.tagLive = math.max(0, Mod.tagLive - 1)
+        end
+    end
+    holder.list = {}
+end
+
+local function trimOldLines()
+    while #Mod.oldLines > 0 do
+        local first = Mod.oldLines[1]
+        local tooMany = #Mod.oldLines > TAG_KEEP_LINES or Mod.tagLive > TAG_MAX_LIVE
+        if not tooMany and Mod.clock - first.at < TAG_LIFE then
+            break
+        end
+        despawnHolder(first.holder)
+        Mod.reserved[#Mod.reserved + 1] = { spots = first.spots, untilAt = Mod.clock + TAG_RESERVE }
+        table.remove(Mod.oldLines, 1)
+    end
+    local kept = {}
+    for _, r in ipairs(Mod.reserved) do
+        if r.untilAt > Mod.clock then
+            kept[#kept + 1] = r
+        end
+    end
+    Mod.reserved = kept
+end
+
+local function retireTags(t)
+    local spots = {}
+    for _, wb in ipairs(t.wordBoxes or {}) do
+        if wb.p then
+            spots[#spots + 1] = wb.p
+        end
+    end
+    Mod.oldLines[#Mod.oldLines + 1] = { holder = t.tagIds, spots = spots, at = Mod.clock }
+    trimOldLines()
+end
+
+local function clearTags()
+    for _, t in ipairs(Mod.texts) do
+        if t.tagIds then
+            despawnHolder(t.tagIds)
+        end
+    end
+    for _, line in ipairs(Mod.oldLines) do
+        despawnHolder(line.holder)
+    end
+    Mod.oldLines = {}
+    Mod.reserved = {}
+    Mod.tagQueue = {}
+    Mod.tagLive = 0
+end
+
 local function dropInk(t)
+    if t.tagMode and t.box then
+        retireTags(t)
+    end
+    local air = t.air
+    if air and air.box and air.root then
+        pcall(function()
+            air.root:RemoveChild(air.box)
+        end)
+        air.box = nil
+    end
+    for _, old in ipairs(t.oldAirs or {}) do
+        if old.box and old.root then
+            pcall(function()
+                old.root:RemoveChild(old.box)
+            end)
+            old.box = nil
+        end
+    end
     if t.root and t.wordBoxes then
         for _, wb in ipairs(t.wordBoxes) do
             for _, l in ipairs(wb.letters or {}) do
-                pcall(function()
-                    t.root:RemoveChild(l.box)
-                end)
+                if l.box then
+                    pcall(function()
+                        t.root:RemoveChild(l.box)
+                    end)
+                end
             end
         end
     elseif t.box and t.root then
@@ -553,10 +997,42 @@ local function wordPx(t, i)
 end
 
 local function wordMeters(t, i, letter)
+    if t.tagMode then
+        local total = 0
+        for _, l in ipairs(t.wordBoxes[i].letters) do
+            total = total + l.adv
+        end
+        return total * letter
+    end
     return wordPx(t, i) * letter / fontSizeOf(t)
 end
 
+local function floorFrame(h, cam)
+    local nx, ny, nz = h.nx, h.ny, h.nz
+    local dx, dy = h.x - cam.x, h.y - cam.y
+    local d = dx * nx + dy * ny
+    local ux, uy, uz = dx - nx * d, dy - ny * d, -nz * d
+    local ul = math.sqrt(ux * ux + uy * uy + uz * uz)
+    if ul < 0.5 then
+        return nil
+    end
+    ux, uy, uz = ux / ul, uy / ul, uz / ul
+    return {
+        floor = true,
+        x = h.x + nx * PAINT_OFFSET,
+        y = h.y + ny * PAINT_OFFSET,
+        z = h.z + nz * PAINT_OFFSET,
+        ox = h.x, oy = h.y, oz = h.z,
+        nx = nx, ny = ny, nz = nz,
+        tx = uy * nz - uz * ny, ty = uz * nx - ux * nz, tz = ux * ny - uy * nx,
+        ux = ux, uy = uy, uz = uz,
+    }
+end
+
 local function frameFrom(h, cam)
+    if h.floor then
+        return floorFrame(h, cam)
+    end
     local nx, ny, nz = h.nx, h.ny, h.nz or 0
     local ux, uy, uz = -nx * nz, -ny * nz, 1 - nz * nz
     local ul = math.sqrt(ux * ux + uy * uy + uz * uz)
@@ -597,22 +1073,54 @@ local function along(f, o, s, h)
     return o.x + f.tx * s + f.ux * h, o.y + f.ty * s + f.uy * h, o.z + f.tz * s + f.uz * h
 end
 
-local function occupied(x, y, z, radius, skip)
-    for _, t in ipairs(Mod.texts) do
-        if t.wordBoxes and not (t.dying and Mod.clock - t.dying > FADE_OUT * 0.5) then
-            for _, wb in ipairs(t.wordBoxes) do
-                local p = wb.p
-                if p and not p.virtual and p.seg ~= skip then
-                    local dx, dy, dz = p.x - x, p.y - y, p.z - z
-                    local r = radius + p.half
-                    if dx * dx + dy * dy + dz * dz < r * r then
-                        return true
-                    end
+local function tagSpots()
+    local out = {}
+    for _, group in ipairs({ Mod.oldLines, Mod.reserved }) do
+        for _, line in ipairs(group) do
+            if not line.untilAt or line.untilAt > Mod.clock then
+                for _, p in ipairs(line.spots) do
+                    out[#out + 1] = p
                 end
             end
         end
     end
+    for _, t in ipairs(Mod.texts) do
+        local alive = t.tagMode or not (t.dying and Mod.clock - t.dying > FADE_OUT * 0.5)
+        if t.wordBoxes and alive then
+            for _, wb in ipairs(t.wordBoxes) do
+                local p = wb.p
+                if p and (p.fixed or not p.virtual) then
+                    out[#out + 1] = p
+                end
+            end
+        end
+    end
+    return out
+end
+
+local function occupied(x, y, z, radius, skip)
+    for _, p in ipairs(tagSpots()) do
+        if p.seg == nil or p.seg ~= skip then
+            local dx, dy, dz = p.x - x, p.y - y, p.z - z
+            local r = radius + p.half
+            if dx * dx + dy * dy + dz * dz < r * r then
+                return true
+            end
+        end
+    end
     return false
+end
+
+local function clearance(spots, x, y, z)
+    local best = SPREAD_CAP
+    for _, p in ipairs(spots) do
+        local dx, dy, dz = p.x - x, p.y - y, p.z - z
+        local d = math.sqrt(dx * dx + dy * dy + dz * dz) - p.half
+        if d < best then
+            best = d
+        end
+    end
+    return math.max(0, best)
 end
 
 local function samePlane(a, b)
@@ -629,14 +1137,14 @@ local function wordFits(seg, cam, cx, cy, cz, half)
         return false
     end
     if seg.virtual then
-        return true
+        return not (seg.tag and occupied(cx, cy, cz, half, seg))
     end
     local toCam = (cam.x - cx) * f.nx + (cam.y - cy) * f.ny + (cam.z - cz) * f.nz
     if toCam < 0.3 then
         return false
     end
     local ahead = (cx - cam.x) * cam.fx + (cy - cam.y) * cam.fy
-    if ahead < (Mod.speed or 0) * AHEAD_TIME * 0.6 then
+    if ahead < (Mod.speed or 0) * K.RUN_AHEAD * 0.6 then
         return false
     end
     if occupied(cx, cy, cz, half, seg) then
@@ -653,28 +1161,48 @@ local function wordFits(seg, cam, cx, cy, cz, half)
             end
         end
     end
-    return not hiddenFrom(cam, cx, cy, cz, f)
+    for _, k in ipairs({ 0, -0.85, 0.85 }) do
+        local x, y, z = along(f, o, half * k, 0)
+        if hiddenFrom(cam, x, y, z, f) then
+            return false
+        end
+    end
+    return true
 end
 
 local function surfaceCandidates(cam, t)
     local list = {}
     local last = t.seg and t.seg.f or Mod.lastSurface
     local speed = Mod.speed or 0
-    local near = math.max(SURF_NEAR, (Mod.skip or 0) + 0.5, speed * AHEAD_TIME)
-    local far = SURF_FAR + speed * 2
-    local ideal = SURF_IDEAL + speed * AHEAD_TIME * 1.5
+    local near = math.max(SURF_NEAR, (Mod.skip or 0) + 0.5, speed * K.RUN_AHEAD)
+    local far = (t.tagMode and TAG_FAR or SURF_FAR) + speed * 2
+    local ideal = SURF_IDEAL + speed * K.RUN_AHEAD * 1.5
+    local running = speed > FOLLOW_FROM
+    local spots = t.tagMode and tagSpots() or {}
     for _, h in pairs(Mod.hits) do
-        if Mod.clock - h.at <= SCAN_FRESH then
+        if Mod.clock - h.at <= SCAN_FRESH and (t.tagMode or not h.floor) then
             local dx, dy, dz = h.x - cam.x, h.y - cam.y, h.z - cam.z
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             local toCam = -(dx * h.nx + dy * h.ny + dz * h.nz)
             local ahead = dx * cam.fx + dy * cam.fy
-            if dist >= near and dist <= far and toCam > 0.5 and ahead >= speed * AHEAD_TIME then
+            if dist >= near and dist <= far and toCam > 0.5 and ahead >= speed * K.RUN_AHEAD then
                 local u, v = visibleAt(h.x, h.y, h.z, cam, SCREEN_START)
+                if u and running and math.abs(u - 0.5) > K.RUN_CENTER then
+                    u = nil
+                end
                 if u then
-                    local score = -math.abs(dist - ideal) * 0.12 - math.abs(v - 0.45) * 1.2
+                    local score = -math.abs(dist - ideal) * 0.12 - math.abs(v - 0.45) * (t.tagMode and 0.5 or 1.2)
+                    score = score - math.abs(u - 0.5) * (K.CENTER_W + speed * 0.5)
+                    if t.tagMode then
+                        score = score + clearance(spots, h.x, h.y, h.z) * SPREAD_W
+                        if Mod.lastV then
+                            score = score + math.abs(v - Mod.lastV) * 2
+                        end
+                    end
                     local rel = h.z - cam.z
-                    if rel < -1.1 then
+                    if h.floor then
+                        score = score - FLOOR_PENALTY
+                    elseif rel < -1.1 then
                         score = score - 2 + rel * 0.5
                     elseif rel > 4 then
                         score = score - (rel - 4) * 0.15
@@ -684,7 +1212,7 @@ local function surfaceCandidates(cam, t)
                             score = score - 4
                         end
                         if Mod.lastU then
-                            score = score + math.abs(u - Mod.lastU) * 3.5
+                            score = score + math.abs(u - Mod.lastU) * 3.5 / (1 + speed * 0.4)
                         end
                     end
                     score = score + math.random() * 0.8
@@ -712,28 +1240,74 @@ local function newSegment(f, letter, virtual)
     }
 end
 
+local function bigWall(cam, f, c)
+    local h = c.h
+    if h.big ~= nil then
+        return h.big
+    end
+    local w = math.max(K.BIG_W, c.dist * K.BIG_W_PER_M)
+    local ht = math.max(K.BIG_H, c.dist * K.BIG_H_PER_M)
+    local o = { x = h.x, y = h.y, z = h.z }
+    local good, total = 0, 0
+    for _, a in ipairs({ -0.5, -0.25, 0, 0.25, 0.5 }) do
+        for _, b in ipairs({ -0.5, 0, 0.5 }) do
+            total = total + 1
+            local x, y, z = along(f, o, w * a, ht * b)
+            if surfaceAt(cam, x, y, z, f) then
+                good = good + 1
+            end
+        end
+    end
+    h.big = good >= total - 1
+    if not h.big then
+        Mod.smallWalls = (Mod.smallWalls or 0) + 1
+    end
+    return h.big
+end
+
 local function startSegment(t, i, cam)
     local tries = 0
     for _, c in ipairs(surfaceCandidates(cam, t)) do
         tries = tries + 1
-        if tries > 5 then
+        if tries > (t.tagMode and 12 or 5) then
             break
         end
         local f = frameFrom(c.h, cam)
+        if f and not f.floor and not bigWall(cam, f, c) then
+            f = nil
+        end
         if f then
-            local letter = clamp(c.dist * LETTER_PER_M, LETTER_MIN, LETTER_MAX) * Mod.size
-            if t.chorus then
-                letter = math.min(LETTER_MAX * 1.4, letter * CHORUS_BOOST)
+            local base = clamp(c.dist * LETTER_PER_M, LETTER_MIN, LETTER_MAX) * Mod.size
+            if f.floor then
+                base = math.min(LETTER_MAX, base * FLOOR_LETTER)
             end
-            local seg = newSegment(f, letter, false)
-            local w = wordMeters(t, i, letter)
-            for _, k in ipairs({ 0, -0.6, 0.6, -1.2, 1.2, -2 }) do
-                local cx, cy, cz = along(f, f, w * k, 0)
-                if wordFits(seg, cam, cx, cy, cz, w * 0.5) then
-                    seg.cur.x, seg.cur.y, seg.cur.z = along(f, { x = cx, y = cy, z = cz }, -w * 0.5, 0)
-                    seg.row.x, seg.row.y, seg.row.z = seg.cur.x, seg.cur.y, seg.cur.z
-                    Mod.wallInfo = string.format("mur à %.0f m, lettres %.2f m", c.dist, letter)
-                    return seg
+            if t.chorus then
+                base = math.min(LETTER_MAX * 1.4, base * CHORUS_BOOST)
+            end
+            local lastCell
+            for n, scale in ipairs(t.tagMode and SHRINK or { 1 }) do
+                local letter, cell = base * scale, nil
+                if t.tagMode then
+                    letter, cell = snapLetter(letter)
+                end
+                if cell == nil or cell ~= lastCell then
+                    lastCell = cell
+                    local seg = newSegment(f, letter, false)
+                    seg.cell = cell
+                    seg.tag = t.tagMode
+                    local w = wordMeters(t, i, letter)
+                    for _, k in ipairs(n == 1 and { 0, -0.6, 0.6, -1.2, 1.2, -2 } or { 0, -0.6, 0.6 }) do
+                        local cx, cy, cz = along(f, f, w * k, 0)
+                        if wordFits(seg, cam, cx, cy, cz, w * 0.5) then
+                            seg.cur.x, seg.cur.y, seg.cur.z = along(f, { x = cx, y = cy, z = cz }, -w * 0.5, 0)
+                            seg.row.x, seg.row.y, seg.row.z = seg.cur.x, seg.cur.y, seg.cur.z
+                            Mod.wallInfo = string.format(
+                                "%s à %.0f m, lettres %.2f m", f.floor and "sol" or "mur", c.dist, letter
+                            )
+                            Mod.lastMat = c.h.mat
+                            return seg
+                        end
+                    end
                 end
             end
         end
@@ -741,15 +1315,74 @@ local function startSegment(t, i, cam)
     return nil
 end
 
+local function virtualLetter(t, d)
+    return VIRTUAL_LETTER * Mod.size * (t.chorus and CHORUS_BOOST or 1) * d / VIRTUAL_D
+end
+
+local function virtualBlock(t, i, d)
+    local letter = virtualLetter(t, d)
+    local maxRow = VIRTUAL_ROW * d / VIRTUAL_D
+    local total = 0
+    for k = i, #t.words do
+        total = total + wordMeters(t, k, letter) + letter * SPACE_EM
+    end
+    local rows = math.min(MAX_ROWS, math.max(1, math.ceil(total / maxRow)))
+    return math.min(total, maxRow), rows * ROW_GAP * letter, rows
+end
+
+local function virtualSpot(t, i, cam, d, pitch)
+    local best, bestScore
+    for _, o in ipairs(VIRTUAL_SPOTS) do
+        local dd = d * o[3]
+        local w, h = virtualBlock(t, i, dd)
+        local side = (o[1] - 0.5) * 2 * dd * VIRTUAL_FOV_X
+        local rise = (0.5 - o[2]) * 2 * dd * VIRTUAL_FOV_Y
+        local x = cam.x + cam.fx * dd + cam.rx * side
+        local y = cam.y + cam.fy * dd + cam.ry * side
+        local z = cam.z + pitch * dd + rise
+        local clear = not raycast(cam.x, cam.y, cam.z, x, y, z) and not raycast(cam.x, cam.y, cam.z, x, y, z - h)
+        local free, total = 0, 0
+        for _, a in ipairs({ -0.5, 0, 0.5 }) do
+            for _, b in ipairs({ 0, -0.5, -1 }) do
+                local px = x + cam.rx * w * a
+                local py = y + cam.ry * w * a
+                local pz = z + h * b
+                total = total + 1
+                if visibleAt(px, py, pz, cam, 0.03) and not occupied(px, py, pz, 0.35, nil) then
+                    free = free + 1
+                end
+            end
+        end
+        local score = (clear and 0 or -50) + free / total * 12 - (o[3] - 1) * 1.6 - math.abs(o[1] - 0.5) - math.abs(o[2] - 0.5) + math.random() * 1.5
+        if not bestScore or score > bestScore then
+            best, bestScore = { side = side, rise = rise, depth = o[3] }, score
+        end
+    end
+    return best
+end
+
 local function virtualSegment(t, i, cam)
     local pitch = clamp(cam.pitch, -0.25, 0.5)
     local d = math.min(VIRTUAL_FAR, math.max(VIRTUAL_D, (Mod.skip or 0) + 3) + (Mod.speed or 0) * AHEAD_TIME)
-    local letter = VIRTUAL_LETTER * Mod.size * (t.chorus and CHORUS_BOOST or 1) * d / VIRTUAL_D
+    local spot
+    if t.tagMode then
+        spot = virtualSpot(t, i, cam, d, pitch)
+        d = d * spot.depth
+    end
+    local letter = virtualLetter(t, d)
+    local cell
+    if t.tagMode then
+        letter, cell = snapLetter(letter)
+    end
+    local ox, oy, oz = 0, 0, 0
+    if spot then
+        ox, oy, oz = cam.rx * spot.side, cam.ry * spot.side, spot.rise
+    end
     local f = {
         virtual = true,
-        x = cam.x + cam.fx * d,
-        y = cam.y + cam.fy * d,
-        z = cam.z + pitch * d,
+        x = cam.x + cam.fx * d + ox,
+        y = cam.y + cam.fy * d + oy,
+        z = cam.z + pitch * d + oz,
         nx = -cam.fx,
         ny = -cam.fy,
         nz = 0,
@@ -762,6 +1395,8 @@ local function virtualSegment(t, i, cam)
     }
     f.ox, f.oy, f.oz = f.x, f.y, f.z
     local seg = newSegment(f, letter, true)
+    seg.cell = cell
+    seg.tag = t.tagMode
     seg.maxRow = VIRTUAL_ROW * d / VIRTUAL_D
     local remaining = 0
     for k = i, #t.words do
@@ -807,6 +1442,303 @@ local function newRow(seg)
     return true
 end
 
+local function airAnchor(cam)
+    local speed = Mod.speed or 0
+    local pitch = clamp(cam.pitch, -0.3, 0.4)
+    local d = math.min(K.AIR_FAR, K.SKY_D + speed * K.AIR_LEAD)
+    local side = (math.random() - 0.5) * d * 0.2
+    local rise = d * K.SKY_RISE
+    local x = cam.x + cam.fx * d + cam.rx * side
+    local y = cam.y + cam.fy * d + cam.ry * side
+    local z = cam.z + pitch * d + rise
+    local dx, dy, dz = x - cam.x, y - cam.y, z - cam.z
+    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local ax, ay, az = rayStart(cam, dx, dy, dz, len)
+    local hit = raycast(ax, ay, az, x, y, z)
+    if hit then
+        local hx, hy, hz = hit.x - cam.x, hit.y - cam.y, hit.z - cam.z
+        local k = math.min(1, math.max(K.AIR_NEAR, math.sqrt(hx * hx + hy * hy + hz * hz) * 0.75) / len)
+        x, y, z = cam.x + dx * k, cam.y + dy * k, cam.z + dz * k
+    end
+    return x, y, z
+end
+
+local function airLayout(air)
+    if air.widths then
+        return air.widths, air.total
+    end
+    local fs = fontSizeOf(air)
+    local widths, total, measured = {}, 0, true
+    for i, c in ipairs(air.cells) do
+        local px
+        pcall(function()
+            local size = c.main:GetDesiredSize()
+            if size and size.X and size.X >= 1 then
+                px = size.X
+            end
+        end)
+        if not px then
+            measured = false
+            px = #utf8chars(air.words[i]) * fs * CHAR_EM
+        end
+        widths[i] = px
+        total = total + px + (i > 1 and fs * SPACE_EM or 0)
+    end
+    if measured then
+        air.widths, air.total = widths, total
+    end
+    return widths, total
+end
+
+local function airTint(code)
+    for _, c in ipairs(GLYPHS and GLYPHS.colors or {}) do
+        if c.code == code then
+            return HDRColor.new({ Red = c.r / 255, Green = c.g / 255, Blue = c.b / 255, Alpha = 1 })
+        end
+    end
+    return color(1)
+end
+
+local function buildAirInk(air)
+    if air.world3d then
+        return F.buildSky(air)
+    end
+    local root = hudRoot()
+    if not root then
+        return false
+    end
+    local box = inkCanvas.new()
+    box:SetAnchor(inkEAnchor.Centered)
+    box:SetAnchorPoint(vec2(0.5, 0.5))
+    box:SetOpacity(0)
+    local size = fontSizeOf(air)
+    local tint = airTint(air.color)
+    air.cells = {}
+    for i, word in ipairs(air.words) do
+        local holder = inkCanvas.new()
+        holder:SetAnchor(inkEAnchor.Centered)
+        holder:SetAnchorPoint(vec2(0.5, 0.5))
+        holder:SetOpacity(0)
+        local back, edge
+        if air.fake then
+            back = inkRectangle.new()
+            back:SetAnchor(inkEAnchor.Centered)
+            back:SetAnchorPoint(vec2(0.5, 0.5))
+            back:SetTintColor(HDRColor.new({ Red = 0.02, Green = 0.025, Blue = 0.04, Alpha = 1 }))
+            back:SetOpacity(K.FAKE_BACK)
+            back:SetSize(vec2(size, size * 1.3))
+            back:Reparent(holder, -1)
+            edge = inkRectangle.new()
+            edge:SetAnchor(inkEAnchor.Centered)
+            edge:SetAnchorPoint(vec2(0.5, 0.5))
+            edge:SetTintColor(tint)
+            edge:SetOpacity(0.85)
+            edge:SetSize(vec2(size, size * 0.06))
+            edge:SetTranslation(vec2(0, size * 0.62))
+            edge:Reparent(holder, -1)
+        end
+        local glows = {}
+        for gi, o in ipairs(AIR_GLOW) do
+            local g = makeText(word, size)
+            g:SetTintColor(tint)
+            g:SetTranslation(vec2(o[1], o[2]))
+            g:Reparent(holder, -1)
+            glows[gi] = g
+        end
+        local main = makeText(word, size)
+        main:SetTintColor(tint)
+        main:SetOpacity(1)
+        main:Reparent(holder, -1)
+        holder:Reparent(box, -1)
+        air.cells[i] = { holder = holder, main = main, glows = glows, back = back, edge = edge }
+    end
+    box:Reparent(root, -1)
+    air.box, air.root = box, root
+    return true
+end
+
+local function sideFit(air, maxW, maxRows)
+    maxW, maxRows = maxW or K.SIDE_W, maxRows or K.SIDE_ROWS
+    local _, total = airLayout(air)
+    local tw = total * air.h / fontSizeOf(air)
+    local rows = math.max(1, math.ceil(tw / maxW))
+    if rows > maxRows then
+        air.h = air.h * maxRows * maxW * 0.92 / tw
+        tw = total * air.h / fontSizeOf(air)
+        rows = maxRows
+    end
+    air.rows = rows
+    air.rowW = math.min(maxW, tw / rows * 1.12)
+    return math.min(tw, air.rowW) * 0.5, (rows - 1) * ROW_GAP * air.h + air.h * 0.6
+end
+
+local function sidePanel(cam, air)
+    local speed = Mod.speed or 0
+    Mod.side = -(Mod.side or -1)
+    local d0 = math.min(K.AIR_FAR, K.SIDE_D + speed * K.AIR_LEAD)
+    local c, sn = math.cos(math.rad(K.SIDE_ANGLE)), math.sin(math.rad(K.SIDE_ANGLE))
+    local first
+    for _, side in ipairs({ Mod.side, -Mod.side }) do
+        for _, k in ipairs({ 1, 0.75, 0.55 }) do
+            local d = math.max(K.AIR_NEAR + 1, d0 * k)
+            air.h = math.max(K.SIDE_H, d * K.SIDE_H_PER_M) * Mod.size
+            local half, drop = sideFit(air)
+            local lat = d * K.SIDE_TAN * side
+            local p = {
+                x = cam.x + cam.fx * d + cam.rx * lat,
+                y = cam.y + cam.fy * d + cam.ry * lat,
+                z = cam.z + K.SIDE_Z,
+                h = air.h,
+                rows = air.rows,
+                rowW = air.rowW,
+            }
+            local g = raycast(p.x, p.y, cam.z + 1, p.x, p.y, cam.z - 12)
+            local ground = g and g.z or (cam.z - EYE)
+            if p.z - drop < ground + K.SIDE_FLOOR then
+                p.z = ground + K.SIDE_FLOOR + drop
+            end
+            if side > 0 then
+                p.tx, p.ty = -cam.fx * c + cam.rx * sn, -cam.fy * c + cam.ry * sn
+            else
+                p.tx, p.ty = cam.fx * c + cam.rx * sn, cam.fy * c + cam.ry * sn
+            end
+            p.nx, p.ny = -p.ty, p.tx
+            if p.nx * (cam.x - p.x) + p.ny * (cam.y - p.y) < 0 then
+                p.nx, p.ny = -p.nx, -p.ny
+            end
+            first = first or p
+            local base = p.z
+            for _, lift in ipairs({ 0, 0.5, 1.1 }) do
+                p.z = base + lift
+                local ok = true
+                for _, e in ipairs({ -half, 0, half }) do
+                    local x, y = p.x + p.tx * e, p.y + p.ty * e
+                    for _, z in ipairs({ p.z + p.h * 0.5, p.z - drop }) do
+                        if ok then
+                            local u, v = visibleAt(x, y, z, cam, K.SIDE_EDGE)
+                            if not u or v > 1 - K.SIDE_BOTTOM or raycast(cam.x, cam.y, cam.z, x, y, z) then
+                                ok = false
+                            end
+                        end
+                    end
+                end
+                if ok then
+                    return p
+                end
+            end
+            p.z = base
+        end
+    end
+    return first
+end
+
+function F.fakePanel(cam, air)
+    local speed = Mod.speed or 0
+    Mod.side = -(Mod.side or -1)
+    local d0 = math.min(K.AIR_FAR, K.FAKE_D + speed * K.FAKE_LEAD)
+    local grow = air.chorus and K.FAKE_CHORUS or 1
+    local first
+    for _, side in ipairs({ Mod.side, -Mod.side, 0 }) do
+        for _, k in ipairs({ 1, 0.75, 0.55 }) do
+            local d = math.max(K.AIR_NEAR + 2, d0 * k)
+            air.h = math.max(K.FAKE_H, d * K.FAKE_H_PER_M) * Mod.size * grow
+            local half, drop = sideFit(air, K.FAKE_W * grow, K.FAKE_ROWS)
+            local lat = d * K.FAKE_SIDE * side
+            local p = {
+                x = cam.x + cam.fx * d + cam.rx * lat,
+                y = cam.y + cam.fy * d + cam.ry * lat,
+                h = air.h,
+                rows = air.rows,
+                rowW = air.rowW,
+            }
+            local g = raycast(p.x, p.y, cam.z + 2, p.x, p.y, cam.z - 15)
+            local ground = g and g.z or (cam.z - EYE)
+            p.z = ground + K.FAKE_FLOOR + drop
+            local a = math.rad(K.FAKE_ANGLE) * side
+            local ca, sa = math.cos(a), math.sin(a)
+            p.tx, p.ty = cam.rx * ca + cam.fx * sa, cam.ry * ca + cam.fy * sa
+            p.nx, p.ny = -p.ty, p.tx
+            if p.nx * (cam.x - p.x) + p.ny * (cam.y - p.y) < 0 then
+                p.nx, p.ny = -p.nx, -p.ny
+            end
+            first = first or p
+            local base = p.z
+            for _, lift in ipairs({ 0, 0.6, 1.4 }) do
+                p.z = base + lift
+                local ok = true
+                for _, e in ipairs({ -half, 0, half }) do
+                    local x, y = p.x + p.tx * e, p.y + p.ty * e
+                    for _, z in ipairs({ p.z + p.h * 0.5, p.z - drop }) do
+                        if ok then
+                            local u, v = visibleAt(x, y, z, cam, K.SIDE_EDGE)
+                            if not u or v > 1 - K.SIDE_BOTTOM or raycast(cam.x, cam.y, cam.z, x, y, z) then
+                                ok = false
+                            end
+                        end
+                    end
+                end
+                if ok then
+                    return p
+                end
+            end
+            p.z = base
+        end
+    end
+    return first
+end
+
+local function placeAir(cam, air)
+    if air.world3d then
+        return F.skyPlace(cam, air)
+    end
+    if air.sky then
+        air.x, air.y, air.z = airAnchor(cam)
+        return
+    end
+    local p = air.fake and F.fakePanel(cam, air) or sidePanel(cam, air)
+    air.x, air.y, air.z, air.h = p.x, p.y, p.z, p.h
+    air.rows, air.rowW = p.rows, p.rowW
+    air.tx, air.ty, air.nx, air.ny = p.tx, p.ty, p.nx, p.ny
+end
+
+local function startAir(t, i, cam)
+    local words = {}
+    for k = i, #t.words do
+        words[#words + 1] = t.words[k]
+    end
+    local air = {
+        words = words,
+        text = table.concat(words, " "),
+        chorus = t.chorus,
+        color = t.color,
+        airLine = true,
+        born = Mod.clock,
+        sung = -1,
+        from = i,
+    }
+    air.fake = Mod.openMode == "fake"
+    air.world3d = Mod.openMode == "sky"
+    air.sky = t.chorus and not air.fake and not air.world3d
+    air.revealAt = {}
+    Mod.airCount = (Mod.airCount or 0) + 1
+    air.lively = not air.fake and not air.world3d and Mod.airCount % 2 == 0
+    local ok, built = pcall(buildAirInk, air)
+    if not ok or not built then
+        return false
+    end
+    placeAir(cam, air)
+    t.air = air
+    t.airFrom = t.airFrom or i
+    if i == 1 then
+        Mod.lastLine = "air"
+    end
+    Mod.wallInfo = air.world3d and "lettres 3D posées dans le ciel"
+        or air.fake and "faux mur planté devant toi"
+        or air.sky and "refrain en gros dans le ciel"
+        or (t.airFirst and "panneau sur le côté (mélange avec les murs)" or "aucun grand mur, panneau sur le côté")
+    return true
+end
+
 local function placeWord(t, i, cam)
     local seg = t.seg
     local cx, cy, cz, w, gap
@@ -823,12 +1755,34 @@ local function placeWord(t, i, cam)
         end
     end
     if not cx then
+        if t.tagMode and t.airFirst and not t.seg then
+            if not startAir(t, i, cam) then
+                t.airFirst = false
+            end
+            return
+        end
         seg = Mod.walls and startSegment(t, i, cam) or nil
+        if seg and i == 1 then
+            Mod.lastLine = "wall"
+        end
+        if not seg and t.tagMode then
+            if t.allowAir then
+                startAir(t, i, cam)
+            end
+            return
+        end
         if not seg then
             seg = virtualSegment(t, i, cam)
         end
         t.seg = seg
         cx, cy, cz, w, gap = tryOnSegment(t, i, cam, seg)
+        local retry = 0
+        while not cx and seg.virtual and seg.tag and retry < 3 do
+            retry = retry + 1
+            seg = virtualSegment(t, i, cam)
+            t.seg = seg
+            cx, cy, cz, w, gap = tryOnSegment(t, i, cam, seg)
+        end
         if not cx then
             w, gap = wordMeters(t, i, seg.letter), 0
             cx, cy, cz = along(seg.f, seg.cur, w * 0.5, 0)
@@ -838,6 +1792,10 @@ local function placeWord(t, i, cam)
     seg.count = seg.count + 1
     seg.width = seg.width + gap + w
     local u = projectPoint(cx, cy, cz)
+    local _, v = projectPoint(cx, cy, cz)
+    if v then
+        Mod.lastV = v
+    end
     if u and not seg.virtual then
         Mod.lastU = u
         Mod.lastSurface = { x = cx, y = cy, z = cz, nx = seg.f.nx, ny = seg.f.ny, nz = seg.f.nz }
@@ -848,11 +1806,107 @@ local function placeWord(t, i, cam)
         z = cz,
         f = seg.f,
         letter = seg.letter,
+        cell = seg.cell,
         half = w * 0.5,
         virtual = seg.virtual,
+        fixed = seg.tag,
         seg = seg,
         at = Mod.clock,
     }
+end
+
+local function queueWordTags(t, wb)
+    local p = wb.p
+    local total = 0
+    for _, l in ipairs(wb.letters) do
+        total = total + l.adv
+    end
+    local rot
+    if p.f.floor then
+        rot = quatFromBasis(p.f)
+    else
+        rot = Vector4.ToRotation(Vector4.new(p.f.nx, p.f.ny, p.f.nz or 0, 0)):ToQuat()
+    end
+    local step = math.min(TAG_STEP, TAG_WORD_TIME / math.max(1, #wb.letters))
+    local cursor = -total * 0.5
+    for j, l in ipairs(wb.letters) do
+        local off = (cursor + l.adv * 0.5) * p.letter
+        cursor = cursor + l.adv
+        if l.tag then
+            local x, y, z = along(p.f, p, off, 0)
+            Mod.tagQueue[#Mod.tagQueue + 1] = {
+                at = Mod.clock + (j - 1) * step,
+                path = GLYPHS.dir .. "\\" .. GLYPHS.code[l.tag] .. "_" .. p.cell .. glyphSuffix(p.virtual, t.color) .. ".ent",
+                x = x,
+                y = y,
+                z = z,
+                rot = rot,
+                holder = t.tagIds,
+            }
+        end
+    end
+end
+
+local function spawnQueued()
+    local system = Game.GetStaticEntitySystem()
+    local done, kept = 0, {}
+    for _, q in ipairs(Mod.tagQueue) do
+        if q.holder.dead then
+            q.skip = true
+        elseif q.at <= Mod.clock and done < TAG_PER_FRAME then
+            done = done + 1
+            local spec = StaticEntitySpec.new()
+            spec.templatePath = q.path
+            spec.position = Vector4.new(q.x, q.y, q.z, 1)
+            spec.orientation = q.rot
+            spec.attached = true
+            local id = system:SpawnEntity(spec)
+            if id and id.hash and id.hash ~= 0 then
+                q.holder.list[#q.holder.list + 1] = id
+                if not q.holder.preload then
+                    Mod.tagLive = Mod.tagLive + 1
+                end
+            else
+                Mod.tagInfo = "le jeu refuse " .. q.path
+            end
+        else
+            kept[#kept + 1] = q
+        end
+    end
+    Mod.tagQueue = kept
+end
+
+local function preloadGlyphs(cam)
+    if not GLYPHS or not GLYPHS.colors then
+        return
+    end
+    local code = pickColor()
+    local p = Mod.preload
+    if p and p.color == code then
+        local dx, dy = cam.x - p.x, cam.y - p.y
+        if dx * dx + dy * dy < K.PRELOAD_MOVE * K.PRELOAD_MOVE then
+            return
+        end
+    end
+    if p then
+        despawnHolder(p.holder)
+    end
+    local holder = { list = {}, preload = true }
+    Mod.preload = { color = code, x = cam.x, y = cam.y, holder = holder }
+    local rot = Quaternion.new({ i = 0, j = 0, k = 0, r = 1 })
+    local n = 0
+    for _, glyph in pairs(GLYPHS.code) do
+        n = n + 1
+        Mod.tagQueue[#Mod.tagQueue + 1] = {
+            at = Mod.clock + n * 0.02,
+            path = GLYPHS.dir .. "\\" .. glyph .. "_1" .. glyphSuffix(false, code) .. ".ent",
+            x = cam.x + (n % 12) * 0.3,
+            y = cam.y + math.floor(n / 12) * 0.3,
+            z = cam.z - K.PRELOAD_DEPTH,
+            rot = rot,
+            holder = holder,
+        }
+    end
 end
 
 local function placementFloat(cam, chorus)
@@ -921,7 +1975,11 @@ local function spawn(text, chorus)
     }
     local builder = buildWordInk
     t.wordMode = true
-    if not Mod.walls then
+    if Mod.walls and Mod.tags and GLYPHS then
+        builder = buildWordTags
+    elseif Mod.openMode == "sky" then
+        builder = F.skyOnly
+    elseif not Mod.walls then
         builder = buildFloatInk
         t.wordMode = false
     end
@@ -934,7 +1992,10 @@ local function spawn(text, chorus)
     if not t.ink then
         t.wordMode = false
     end
-    Mod.renderer = t.ink and "textes du jeu" or "ImGui (secours)"
+    if t.tagMode then
+        t.airFirst = t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR)
+    end
+    Mod.renderer = t.tagMode and "lettres posées dans le monde" or (t.ink and "textes du jeu" or "ImGui (secours)")
     table.insert(Mod.texts, t)
     while #Mod.texts > MAX_TEXTS do
         dropInk(table.remove(Mod.texts, 1))
@@ -978,6 +2039,7 @@ local function poll()
     end
     local id, chorus = rows[2] or "", rows[3] == "1"
     local sung, text = tonumber(rows[4]) or -1, rows[5] or ""
+    Mod.albumColor = rows[7]
     if id ~= Mod.lastId then
         Mod.lastId = id
         if text ~= "" and Mod.enabled then
@@ -1018,6 +2080,30 @@ local function litWords(t)
         return t.sung
     end
     return math.floor((Mod.clock - t.born) / WORD_PACE) + 1
+end
+
+local function updateTags(t, cam)
+    local lit = litWords(t)
+    for i, wb in ipairs(t.wordBoxes) do
+        if t.air and i >= (t.airFrom or t.air.from) then
+            break
+        end
+        if i <= lit and not wb.p and not t.dying then
+            wb.wait = wb.wait or Mod.clock
+            if Mod.clock >= (wb.retryAt or 0) then
+                wb.retryAt = Mod.clock + 0.1
+                t.allowAir = Mod.clock - wb.wait >= SURFACE_WAIT
+                placeWord(t, i, cam)
+            end
+            if not wb.p then
+                break
+            end
+        end
+        if wb.p and not wb.queued and not (wb.p.virtual and t.root) then
+            wb.queued = true
+            queueWordTags(t, wb)
+        end
+    end
 end
 
 local function scaleOf(t, dist)
@@ -1124,10 +2210,13 @@ local function updateWords(t, cam)
     local lit = litWords(t)
     local fs = fontSizeOf(t)
     for i, wb in ipairs(t.wordBoxes) do
-        if i <= lit and not wb.p and not t.dying then
+        if not t.tagMode and i <= lit and not wb.p and not t.dying then
             placeWord(t, i, cam)
         end
         local p = wb.p
+        if t.tagMode and p and not p.virtual then
+            p = nil
+        end
         local sx, sy, angle
         if p and a > 0.01 then
             sx, sy, angle = wordFrame(p, cam, vw, vh, p.letter / fs)
@@ -1221,15 +2310,1221 @@ local function updateFloat(t, cam)
     revealFloat(t)
 end
 
+local function easeBack(k)
+    local c = 1.7
+    return 1 + (c + 1) * (k - 1) ^ 3 + c * (k - 1) ^ 2
+end
+
+local function animateAir(air)
+    local widths, total = airLayout(air)
+    local fs = fontSizeOf(air)
+    local space = fs * SPACE_EM
+    local half = math.max(total * 0.5, 1)
+    local bend = (air.lively and K.AIR_BEND_LIVELY or K.AIR_BEND) * fs * math.min(1, total / (fs * 5))
+    local lit = litWords(air)
+    local cursor = -total * 0.5
+    for i, c in ipairs(air.cells) do
+        local xc = cursor + widths[i] * 0.5
+        cursor = cursor + widths[i] + space
+        if i <= lit and not air.revealAt[i] then
+            air.revealAt[i] = Mod.clock
+        end
+        local r = air.revealAt[i]
+        if r then
+            local k = math.min(1, (Mod.clock - r) / K.AIR_POP)
+            local e = 1 - (1 - k) ^ 3
+            local q = xc / half
+            local y = bend * q * q
+            local angle = math.deg(math.atan(2 * bend * q / half))
+            local scale = 1
+            local phase = Mod.clock * K.AIR_BOB_SPEED + i * 0.8
+            if air.lively then
+                scale = (0.55 + 0.45 * easeBack(k)) * (1 + 0.025 * math.sin(phase * 1.3))
+                angle = angle + (1 - e) * (i % 2 == 0 and 14 or -14)
+                y = y - (1 - e) * WORD_RISE * 2 + math.sin(phase) * fs * 0.05
+            else
+                y = y + (1 - e) * WORD_RISE + math.sin(phase) * fs * 0.02
+            end
+            c.holder:SetOpacity(e)
+            c.holder:SetTranslation(vec2(xc, y))
+            c.holder:SetRotation(angle)
+            c.holder:SetScale(vec2(scale, scale))
+        end
+        if c.glow ~= Mod.glow then
+            c.glow = Mod.glow
+            for gi, g in ipairs(c.glows) do
+                g:SetOpacity(math.min(1, Mod.glow * AIR_GLOW[gi][3] * 2.5))
+            end
+        end
+    end
+    return total
+end
+
+local function drawSide(air, cam, vw, vh)
+    local widths = airLayout(air)
+    local fs = fontSizeOf(air)
+    local m = air.h / fs
+    local space = fs * SPACE_EM * m
+    local limit = air.rowW or K.SIDE_W
+    local rows
+    for _ = 1, 4 do
+        local row, w = {}, 0
+        rows = {}
+        for i, px in ipairs(widths) do
+            local ww = px * m
+            if #row > 0 and w + space + ww > limit then
+                rows[#rows + 1] = { list = row, width = w }
+                row, w = {}, 0
+            end
+            w = w + (#row > 0 and space or 0) + ww
+            row[#row + 1] = i
+        end
+        rows[#rows + 1] = { list = row, width = w }
+        if #rows <= (air.rows or K.SIDE_ROWS) then
+            break
+        end
+        limit = limit * 1.15
+    end
+    local radius = air.fake and K.FAKE_FLAT or (air.lively and K.SIDE_BEND_LIVELY or K.SIDE_BEND)
+    local lit = litWords(air)
+    for r, rw in ipairs(rows) do
+        local cursor = -rw.width * 0.5
+        local dz = -(r - 1) * ROW_GAP * air.h
+        for _, i in ipairs(rw.list) do
+            local c = air.cells[i]
+            local ww = widths[i] * m
+            local mid = cursor + ww * 0.5
+            cursor = cursor + ww + space
+            if i <= lit and not air.revealAt[i] then
+                air.revealAt[i] = Mod.clock
+            end
+            local at = air.revealAt[i]
+            local shown = false
+            if at then
+                local arc = mid / radius
+                local sa, ca = math.sin(arc), math.cos(arc)
+                local p = {
+                    x = air.x + air.tx * radius * sa + air.nx * radius * (1 - ca),
+                    y = air.y + air.ty * radius * sa + air.ny * radius * (1 - ca),
+                    z = air.z + dz,
+                }
+                p.f = {
+                    virtual = true,
+                    tx = air.tx * ca + air.nx * sa,
+                    ty = air.ty * ca + air.ny * sa,
+                    tz = 0,
+                    ux = 0,
+                    uy = 0,
+                    uz = 1,
+                }
+                local sx, sy = wordFrame(p, cam, vw, vh, m)
+                local u, v = projectPoint(p.x, p.y, p.z)
+                local u0, v0 = projectPoint(p.x - p.f.tx * 0.1, p.y - p.f.ty * 0.1, p.z)
+                local u1, v1 = projectPoint(p.x + p.f.tx * 0.1, p.y + p.f.ty * 0.1, p.z)
+                if sx and u and u0 and u1 and sx > 0.02 then
+                    local angle = math.deg(atan2((v1 - v0) * vh, (u1 - u0) * vw)) * (Mod.rotFlip and -1 or 1)
+                    shown = true
+                    local big = math.max(sx, sy)
+                    if big > K.SIDE_MAX_SCALE then
+                        sx, sy = sx * K.SIDE_MAX_SCALE / big, sy * K.SIDE_MAX_SCALE / big
+                    end
+                    local k = math.min(1, (Mod.clock - at) / K.AIR_POP)
+                    local e = 1 - (1 - k) ^ 3
+                    local phase = Mod.clock * K.AIR_BOB_SPEED + i * 0.8
+                    local pop, lift, turn = 1, (1 - e) * 24 + math.sin(phase) * 3, 0
+                    if air.lively then
+                        pop = (0.55 + 0.45 * easeBack(k)) * (1 + 0.025 * math.sin(phase * 1.3))
+                        lift = -(1 - e) * 40 + math.sin(phase) * 6
+                        turn = (1 - e) * (i % 2 == 0 and 14 or -14)
+                    end
+                    if c.back then
+                        local bw = widths[i] + fs * SPACE_EM * 1.02
+                        if c.backW ~= bw then
+                            c.backW = bw
+                            c.back:SetSize(vec2(bw, fs * 1.3))
+                            c.edge:SetSize(vec2(bw, fs * 0.06))
+                        end
+                        lift = (1 - e) * 10
+                    end
+                    c.holder:SetVisible(true)
+                    c.holder:SetOpacity(e)
+                    c.holder:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale + lift))
+                    c.holder:SetRotation(angle + turn)
+                    c.holder:SetScale(vec2(sx * pop, sy * pop))
+                end
+            end
+            if not shown then
+                c.holder:SetVisible(false)
+            end
+            if c.glow ~= Mod.glow then
+                c.glow = Mod.glow
+                for gi, g in ipairs(c.glows) do
+                    g:SetOpacity(math.min(1, Mod.glow * AIR_GLOW[gi][3] * 2.5))
+                end
+            end
+        end
+    end
+end
+
+function F.rgb(r, g, b)
+    return HDRColor.new({ Red = r, Green = g, Blue = b, Alpha = 1 })
+end
+
+function F.skyHour()
+    if Mod.hourAt and Mod.clock - Mod.hourAt < 2 then
+        return Mod.hour or 13
+    end
+    Mod.hourAt = Mod.clock
+    pcall(function()
+        local gt = Game.GetTimeSystem():GetGameTime()
+        Mod.hour = gt:Hours() + gt:Minutes() / 60
+    end)
+    return Mod.hour or 13
+end
+
+function F.skyColor()
+    if Mod.colorMode == 1 then
+        return 1, 1, 1
+    end
+    if Mod.colorMode == 2 then
+        local r, g, b = hexColor(Mod.albumColor)
+        if r then
+            local top = math.max(r, g, b, 1)
+            return r / top * 0.6 + 0.4, g / top * 0.6 + 0.4, b / top * 0.6 + 0.4
+        end
+    end
+    local h = F.skyHour() % 24
+    local keys = K.SKY3_KEYS
+    for i = 2, #keys do
+        local a, b = keys[i - 1], keys[i]
+        if h <= b[1] then
+            local k = (h - a[1]) / math.max(b[1] - a[1], 0.001)
+            return a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k
+        end
+    end
+    return 1, 1, 1
+end
+
+function F.buildSky(air)
+    local root = hudRoot()
+    if not root then
+        return false
+    end
+    local box = inkCanvas.new()
+    box:SetAnchor(inkEAnchor.Centered)
+    box:SetAnchorPoint(vec2(0.5, 0.5))
+    box:SetOpacity(0)
+    local size = fontSizeOf(air)
+    local r, g, b = F.skyColor()
+    air.letters, air.wordsL, air.cells = {}, {}, {}
+    for wi, word in ipairs(air.words) do
+        local list = {}
+        for _, ch in ipairs(utf8chars(word)) do
+            local l = { ch = ch, layers = {} }
+            air.letters[#air.letters + 1] = l
+            list[#list + 1] = l
+        end
+        air.wordsL[wi] = { list = list }
+    end
+    for j = K.SKY3_LAYERS, 1, -1 do
+        local k = 0.52 - 0.2 * j / K.SKY3_LAYERS
+        local tint = F.rgb(r * k + 0.02, g * k + 0.02, b * k + 0.05)
+        for _, l in ipairs(air.letters) do
+            local w = makeText(l.ch, size)
+            w:SetTintColor(tint)
+            w:Reparent(box, -1)
+            l.layers[j] = w
+        end
+    end
+    local face = F.rgb(r, g, b)
+    for _, l in ipairs(air.letters) do
+        local w = makeText(l.ch, size)
+        w:SetTintColor(face)
+        w:Reparent(box, -1)
+        l.main = w
+    end
+    box:Reparent(root, -1)
+    air.box, air.root = box, root
+    return true
+end
+
+function F.skyWidth(air, h, maxW)
+    local fs = fontSizeOf(air)
+    local m = h / fs
+    local gap = fs * SPACE_EM * m
+    local rows, rw, widest = 1, 0, 0
+    for _, wl in ipairs(air.wordsL) do
+        local w = 0
+        for _, l in ipairs(wl.list) do
+            w = w + l.px * m
+        end
+        if rw > 0 and rw + gap + w > maxW then
+            rows = rows + 1
+            widest = math.max(widest, rw)
+            rw = 0
+        end
+        rw = rw + (rw > 0 and gap or 0) + w
+    end
+    return math.max(widest, rw), rows
+end
+
+function F.seeThrough(mat)
+    local m = tostring(mat or ""):lower()
+    for _, word in ipairs(K.SKY3_SEE_THROUGH) do
+        if m:find(word, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+function F.skyClear(cam, x, y, z, groups)
+    local dx, dy, dz = x - cam.x, y - cam.y, z - cam.z
+    local ax, ay, az = rayStart(cam, dx, dy, dz, math.sqrt(dx * dx + dy * dy + dz * dz))
+    for _, group in ipairs(groups or K.SKY3_OCCLUDERS) do
+        if not Mod.badGroups[group] then
+            local r = raycast(ax, ay, az, x, y, z, group)
+            if r and not F.seeThrough(r.mat) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+function F.skySpot(cam, air, spot, d)
+    local grow = air.chorus and K.SKY3_CHORUS or 1
+    local h = d * math.tan(math.rad(K.SKY3_ANGLE)) * Mod.size * grow
+    local maxW = d * math.rad(K.SKY3_ROW_DEG) * math.min(grow, 1.15)
+    local full = F.skyWidth(air, h, math.huge)
+    local rows = full <= maxW * K.SKY3_ONE_ROW and 1 or K.SKY3_ROWS
+    h = h * clamp(maxW * rows / math.max(full, 0.01), K.SKY3_MIN_K, 1)
+    local width, nrows = F.skyWidth(air, h, maxW)
+    local fast = clamp((Mod.speed or 0) / K.SKY3_FAST, 0, 1)
+    local yaw = math.rad(spot[1] * (1 - K.SKY3_NARROW_YAW * fast))
+    local elev = math.rad(spot[2] * (1 - K.SKY3_NARROW_ELEV * fast))
+    local cy, sy = math.cos(yaw), math.sin(yaw)
+    local dx, dy = cam.fx * cy + cam.rx * sy, cam.fy * cy + cam.ry * sy
+    local p = { d = d, h = h, maxW = maxW, x = cam.x + dx * d, y = cam.y + dy * d }
+    p.tx, p.ty = cam.rx * cy - cam.fx * sy, cam.ry * cy - cam.fy * sy
+    p.nx, p.ny = -dx, -dy
+    local drop = (nrows - 1) * ROW_GAP * h
+    p.z = cam.z + d * math.tan(elev) + drop * 0.5
+    local g = raycast(p.x, p.y, cam.z + 2, p.x, p.y, cam.z - 15)
+    local ground = g and g.z or (cam.z - EYE)
+    p.z = math.max(p.z, ground + K.SKY3_FLOOR + drop + h * 0.5)
+    p.ok = true
+    for _, s in ipairs({ -width * 0.5, 0, width * 0.5 }) do
+        local a = s / d
+        local x = p.x + p.tx * d * math.sin(a) + p.nx * d * (1 - math.cos(a))
+        local y = p.y + p.ty * d * math.sin(a) + p.ny * d * (1 - math.cos(a))
+        for _, z in ipairs({ p.z + h * 0.5, p.z - drop - h * 0.5 }) do
+            if p.ok and not (visibleAt(x, y, z, cam, 0.02) and F.skyClear(cam, x, y, z)) then
+                p.ok = false
+            end
+        end
+    end
+    return p
+end
+
+function F.skyPlace(cam, air)
+    F.skyMeasure(air)
+    local near = Mod.inCar and K.SKY3_CAR_NEAR or K.SKY3_NEAR
+    local rel = (Mod.speed or 0) * (Mod.inCar and (1 - K.SKY3_CARRY) or 1)
+    local secs = clamp(#air.words * K.SKY3_WORD_SEC + K.SKY3_LINGER, 1.5, 6)
+    local d0 = clamp(K.SKY3_D + rel * secs * K.SKY3_AHEAD, near, K.SKY3_FAR)
+    local spots = K.SKY3_SPOTS
+    Mod.skySpot = (Mod.skySpot or 0) % #spots + 1
+    local pick
+    for tries = 0, #spots - 1 do
+        local spot = spots[(Mod.skySpot + tries - 1) % #spots + 1]
+        for _, k in ipairs({ 1, 0.8, 0.62, 0.48, 0.36, 0 }) do
+            if not (pick and pick.ok) then
+                local p = F.skySpot(cam, air, spot, math.max(near, d0 * k))
+                if not pick or p.ok then
+                    pick = p
+                end
+            end
+        end
+    end
+    air.x, air.y, air.z, air.h, air.maxW = pick.x, pick.y, pick.z, pick.h, pick.maxW
+    air.tx, air.ty, air.nx, air.ny = pick.tx, pick.ty, pick.nx, pick.ny
+    air.radius = pick.d
+    air.slope = 0
+    air.laid = false
+end
+
+function F.skyMeasure(air)
+    if air.measured then
+        return
+    end
+    local fs = fontSizeOf(air)
+    local all = true
+    for _, l in ipairs(air.letters) do
+        local px
+        pcall(function()
+            local size = l.main:GetDesiredSize()
+            if size and size.X and size.X >= 1 then
+                px = size.X
+            end
+        end)
+        if px then
+            l.px = px
+        else
+            all = false
+            local em = l.ch:match("[iIl1!'.,:;|]") and 0.26 or (l.ch:match("[mwMW]") and 0.7 or 0.48)
+            l.px = fs * em
+        end
+    end
+    air.measured = all
+    air.laid = false
+end
+
+function F.skyLayout(air)
+    if air.laid then
+        return
+    end
+    F.skyMeasure(air)
+    local m = air.h / fontSizeOf(air)
+    local gap = fontSizeOf(air) * SPACE_EM * m
+    for _, wl in ipairs(air.wordsL) do
+        wl.w = 0
+        for _, l in ipairs(wl.list) do
+            l.w = l.px * m
+            wl.w = wl.w + l.w
+        end
+    end
+    local rows, row, rw = {}, {}, 0
+    for _, wl in ipairs(air.wordsL) do
+        if #row > 0 and rw + gap + wl.w > air.maxW then
+            rows[#rows + 1] = { list = row, w = rw }
+            row, rw = {}, 0
+        end
+        rw = rw + (#row > 0 and gap or 0) + wl.w
+        row[#row + 1] = wl
+    end
+    rows[#rows + 1] = { list = row, w = rw }
+    for r, rr in ipairs(rows) do
+        local s = -rr.w * 0.5
+        for _, wl in ipairs(rr.list) do
+            wl.row, wl.s = r, s + wl.w * 0.5
+            for _, l in ipairs(wl.list) do
+                l.row, l.s = r, s + l.w * 0.5
+                s = s + l.w
+            end
+            s = s + gap
+        end
+    end
+    air.laid = air.measured
+end
+
+function F.skyPoint(air, s, row, lift)
+    local a = s / air.radius
+    local sa, ca = math.sin(a), math.cos(a)
+    local R = air.radius
+    local x = air.x + air.tx * R * sa + air.nx * R * (1 - ca)
+    local y = air.y + air.ty * R * sa + air.ny * R * (1 - ca)
+    local z = air.z + s * air.slope - (row - 1) * ROW_GAP * air.h + (lift or 0)
+    return x, y, z, air.tx * ca + air.nx * sa, air.ty * ca + air.ny * sa, air.nx * ca - air.tx * sa, air.ny * ca - air.ty * sa
+end
+
+function F.skyAlpha(l, a, depth)
+    if math.abs((l.a or -1) - a) >= 0.01 then
+        l.a = a
+        l.main:SetOpacity(a)
+    end
+    if math.abs((l.da or -1) - depth) >= 0.01 then
+        l.da = depth
+        for _, w in ipairs(l.layers) do
+            w:SetOpacity(depth)
+        end
+    end
+end
+
+function F.skyDraw(air, cam, vw, vh)
+    F.skyLayout(air)
+    local fs = fontSizeOf(air)
+    local m = air.h / fs
+    local lit = litWords(air)
+    local ps = Mod.posScale
+    local back, sink = air.h * K.SKY3_DEPTH, air.h * K.SKY3_SINK
+    local karaoke = Mod.skyStyle == "karaoke"
+    local faint = karaoke and K.SKY3_FAINT or 0
+    local riseK = karaoke and 0.15 or K.SKY3_KINETIC_LIFT
+    local popK = karaoke and 0.18 or K.SKY3_KINETIC_POP
+    local occ = Mod.clock - (air.occAt or -1) >= K.SKY3_OCC_EVERY
+    if occ then
+        air.occAt = Mod.clock
+    end
+    for wi, wl in ipairs(air.wordsL) do
+        local cut = air.cut and wi > air.cut
+        if not cut and wi <= lit and not air.revealAt[wi] then
+            air.revealAt[wi] = Mod.clock
+        end
+        local at = air.revealAt[wi]
+        local x, y, z, tx, ty, nx, ny = F.skyPoint(air, wl.s, wl.row, 0)
+        local sx, sy, angle, u0, v0, ub, vb
+        if not cut then
+            sx, sy, angle = wordFrame({ x = x, y = y, z = z, f = { virtual = true, tx = tx, ty = ty, tz = 0, ux = 0, uy = 0, uz = 1 } }, cam, vw, vh, m)
+            if sx and sx > 0.01 then
+                u0, v0 = projectPoint(x, y, z)
+                ub, vb = projectPoint(x - nx * back, y - ny * back, z - sink)
+            end
+        end
+        local dx, dy, dz = x - cam.x, y - cam.y, z - cam.z
+        local dw = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if occ and not cut then
+            local hid = u0 and dw > 2 and not F.skyClear(cam, x, y, z)
+            wl.hiddenAt = hid and (wl.hiddenAt or Mod.clock) or nil
+        end
+        local hidden = wl.hiddenAt and Mod.clock - wl.hiddenAt >= K.SKY3_HIDE_AFTER
+        wl.vis = clamp((wl.vis or 1) + (hidden and -4 or 6) * (Mod.dt or 0.016), 0, 1)
+        local haze = 1 - 0.55 * clamp((dw - K.SKY3_HAZE_FROM) / (K.SKY3_HAZE_TO - K.SKY3_HAZE_FROM), 0, 1)
+        for li, l in ipairs(wl.list) do
+            local alpha, e = 0, 0
+            if not cut and wl.vis > 0.01 and (at or karaoke) then
+                if at then
+                    local k = clamp((Mod.clock - at - (li - 1) * K.SKY3_STAGGER) / K.SKY3_POP, 0, 1)
+                    e = 1 - (1 - k) ^ 3
+                end
+                local lift = at and (1 - e) * riseK * air.h or 0
+                local lx, ly, lz, ltx, lty, lnx, lny = F.skyPoint(air, l.s, l.row, lift)
+                local ex, ey, ez = lx - cam.x, ly - cam.y, lz - cam.z
+                local dl = math.sqrt(ex * ex + ey * ey + ez * ez)
+                local u, v, lsx, lsy, la, bx, by
+                if dl > K.SKY3_CLOSE and pointInFront(lx, ly, cam) then
+                    u, v = projectPoint(lx, ly, lz)
+                end
+                if u and (u < -0.25 or u > 1.25 or v < -0.25 or v > 1.25) then
+                    u = nil
+                end
+                if u then
+                    local pop = 1 + (at and (1 - e) * popK or 0)
+                    if dl < K.SKY3_EXACT or not u0 or not ub then
+                        local fx, fy, fa = wordFrame({ x = lx, y = ly, z = lz, f = { virtual = true, tx = ltx, ty = lty, tz = 0, ux = 0, uy = 0, uz = 1 } }, cam, vw, vh, m)
+                        local ub2, vb2 = projectPoint(lx - lnx * back, ly - lny * back, lz - sink)
+                        if fx and fx > 0.01 and ub2 then
+                            lsx, lsy, la = fx * pop, fy * pop, fa
+                            bx, by = (ub2 - u) * vw * ps, (vb2 - v) * vh * ps
+                        end
+                    else
+                        local ratio = dw / dl
+                        lsx, lsy, la = sx * ratio * pop, sy * ratio * pop, angle
+                        bx, by = (ub - u0) * vw * ps * ratio, (vb - v0) * vh * ps * ratio
+                    end
+                end
+                if lsx then
+                    local big = math.max(lsx, lsy)
+                    if big > K.SKY3_MAX_SCALE then
+                        lsx, lsy = lsx * K.SKY3_MAX_SCALE / big, lsy * K.SKY3_MAX_SCALE / big
+                    end
+                    local blen, bmax = math.sqrt(bx * bx + by * by), fs * lsy * 0.45
+                    if blen > bmax then
+                        bx, by = bx * bmax / blen, by * bmax / blen
+                    end
+                    local px, py = (u - 0.5) * vw * ps, (v - 0.5) * vh * ps
+                    alpha = (faint + (1 - faint) * e) * haze * wl.vis
+                    l.main:SetTranslation(vec2(px, py))
+                    l.main:SetRotation(la)
+                    l.main:SetScale(vec2(lsx, lsy))
+                    local n = #l.layers
+                    for j, w in ipairs(l.layers) do
+                        w:SetTranslation(vec2(px + bx * j / n, py + by * j / n))
+                        w:SetRotation(la)
+                        w:SetScale(vec2(lsx, lsy))
+                    end
+                end
+            end
+            F.skyAlpha(l, alpha, alpha * e)
+        end
+    end
+end
+
+function F.skyShow(air, cam, a)
+    if air.arrived then
+        a = a * math.min(1, (Mod.clock - air.arrived) / K.AIR_ARRIVE)
+    end
+    if a <= 0.01 then
+        air.box:SetVisible(false)
+        return
+    end
+    local vw, vh, how = hudSize(air.root)
+    Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
+    air.box:SetVisible(true)
+    air.box:SetOpacity(a)
+    air.box:SetTranslation(vec2(0, 0))
+    air.box:SetRotation(0)
+    air.box:SetScale(vec2(1, 1))
+    F.skyDraw(air, cam, vw, vh)
+end
+
+function F.skySeen(air, cam)
+    local x, y, z = air.x, air.y, air.z
+    local wl = air.laid and air.wordsL[clamp(litWords(air) + 1, 1, #air.wordsL)]
+    if wl then
+        x, y, z = F.skyPoint(air, wl.s, wl.row, 0)
+    elseif not inFront(air, cam) then
+        return false
+    end
+    if not pointInFront(x, y, cam) then
+        return false
+    end
+    local u, v = projectPoint(x, y, z)
+    return u ~= nil and u > -0.08 and u < 1.08 and v > -0.12 and v < 1.12
+end
+
+function F.skyUpdate(t, cam)
+    local air = t.air
+    for _, old in ipairs(t.oldAirs or {}) do
+        if old.box then
+            old.dying = t.dying
+            F.skyShow(old, cam, alphaOf(old))
+        end
+    end
+    local lit = litWords(air)
+    local remaining = not t.dying and lit < #air.words
+    if remaining and not F.skySeen(air, cam) and Mod.clock - (air.arrived or air.born) > K.SKY3_REPLACE then
+        if lit >= 1 then
+            t.oldAirs = t.oldAirs or {}
+            if #t.oldAirs >= 4 then
+                local first = table.remove(t.oldAirs, 1)
+                if first.box and first.root then
+                    pcall(function()
+                        first.root:RemoveChild(first.box)
+                    end)
+                    first.box = nil
+                end
+            end
+            air.cut = lit
+            t.oldAirs[#t.oldAirs + 1] = air
+            t.air = nil
+            if startAir(t, air.from + lit, cam) and t.air then
+                t.air.arrived = Mod.clock
+                return
+            end
+            table.remove(t.oldAirs)
+            air.cut = nil
+            t.air = air
+        end
+        placeAir(cam, air)
+        air.arrived = Mod.clock
+    end
+    F.skyShow(air, cam, alphaOf(air))
+end
+
+function F.skyOnly(t)
+    t.wordBoxes = {}
+    for i = 1, #t.words do
+        t.wordBoxes[i] = { letters = {} }
+    end
+    t.tagMode = true
+    t.skyOnly = true
+    t.color = pickColor()
+    t.tagIds = { list = {} }
+    t.box = true
+    return true
+end
+
+local function updateAir(t, cam)
+    local air = t.air
+    if not air.box then
+        return
+    end
+    air.dying = t.dying
+    air.sung = t.sung >= 0 and math.max(0, t.sung - air.from + 1) or -1
+    if air.world3d then
+        return F.skyUpdate(t, cam)
+    end
+    local a = alphaOf(air)
+    local remaining = not t.dying and litWords(air) < #air.words
+    local front, dist = inFront(air, cam)
+    if front and not air.sky and not air.fake and not visibleAt(air.x, air.y, air.z, cam, -0.15) then
+        front = false
+    end
+    if air.fake then
+        if remaining and not front then
+            placeAir(cam, air)
+            air.arrived = Mod.clock
+            front, dist = inFront(air, cam)
+        end
+    elseif air.leaving then
+        local k = (Mod.clock - air.leaving) / K.AIR_SWAP
+        if k >= 1 then
+            air.leaving = nil
+            placeAir(cam, air)
+            air.arrived = Mod.clock
+            front, dist = inFront(air, cam)
+        else
+            a = a * (1 - k)
+        end
+    elseif remaining and (not front or dist < K.AIR_CLOSE) then
+        if front then
+            air.leaving = Mod.clock
+        else
+            placeAir(cam, air)
+            air.arrived = Mod.clock
+            front, dist = inFront(air, cam)
+        end
+    end
+    if air.arrived then
+        a = a * math.min(1, (Mod.clock - air.arrived) / K.AIR_ARRIVE)
+    end
+    if a <= 0.01 then
+        air.box:SetVisible(false)
+        return
+    end
+    local vw, vh, how = hudSize(air.root)
+    Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
+    if not air.sky then
+        if not front then
+            air.box:SetVisible(false)
+            return
+        end
+        air.box:SetVisible(true)
+        air.box:SetOpacity(a)
+        air.box:SetTranslation(vec2(0, 0))
+        air.box:SetRotation(0)
+        air.box:SetScale(vec2(1, 1))
+        drawSide(air, cam, vw, vh)
+        return
+    end
+    local u, v, s
+    if front then
+        u, v = projectPoint(air.x, air.y, air.z)
+        local _, v1 = projectPoint(air.x, air.y, air.z + 1)
+        if u and v1 then
+            local px = math.abs(v1 - v) * vh
+            s = K.SKY_HEIGHT * Mod.size * px / fontSizeOf(air)
+        end
+    end
+    if not s or s < 0.05 then
+        air.box:SetVisible(false)
+        return
+    end
+    local total = animateAir(air)
+    s = math.min(s, 1, MAX_WIDTH * vw / math.max(total, 1), MAX_HEIGHT * vh / fontSizeOf(air))
+    air.box:SetVisible(true)
+    air.box:SetOpacity(a)
+    air.box:SetTranslation(vec2((u - 0.5) * vw * Mod.posScale, (v - 0.5) * vh * Mod.posScale))
+    air.box:SetRotation(0)
+    air.box:SetScale(vec2(s, s))
+end
+
 local function updateInk(t, cam)
-    if t.wordBoxes then
+    if t.tagMode then
+        updateTags(t, cam)
+        if t.air then
+            updateAir(t, cam)
+        end
+    elseif t.wordBoxes then
         updateWords(t, cam)
     else
         updateFloat(t, cam)
     end
 end
 
+function F.cloudTint()
+    local h = F.skyHour() % 24
+    local keys = K.CLOUD_KEYS
+    for i = 2, #keys do
+        local a, b = keys[i - 1], keys[i]
+        if h <= b[1] then
+            local k = (h - a[1]) / math.max(b[1] - a[1], 0.001)
+            local out = {}
+            for n = 2, 5 do
+                out[n - 1] = a[n] + (b[n] - a[n]) * k
+            end
+            return out[1], out[2], out[3], out[4]
+        end
+    end
+    return 1, 1, 1, 0.9
+end
+
+function F.cloudOp(o, w, a)
+    if math.abs(o.op - a) > 0.01 or (a == 0) ~= (o.op == 0) then
+        o.op = a
+        w:SetOpacity(a)
+    end
+end
+
+function F.cloudBuild(text, cam, root)
+    local msg = { airLine = true, words = splitWords(text), letters = {}, wordsL = {}, born = Mod.clock, root = root }
+    local box = inkCanvas.new()
+    box:SetAnchor(inkEAnchor.Centered)
+    box:SetAnchorPoint(vec2(0.5, 0.5))
+    local size = fontSizeOf(msg)
+    local r, g, b, a = F.cloudTint()
+    msg.alpha = a
+    local smoke = F.rgb(r, g, b)
+    local shade = F.rgb(r * 0.8, g * 0.82, b * 0.9)
+    for wi, word in ipairs(msg.words) do
+        local list = {}
+        for _, ch in ipairs(utf8chars(word)) do
+            local l = {
+                ch = ch,
+                j = #msg.letters + 1,
+                puffs = {},
+                rot = (math.random() - 0.5) * 2 * K.CLOUD_TILT,
+                dz = (math.random() - 0.5) * 2 * K.CLOUD_WAVE,
+                op = -1,
+            }
+            msg.letters[#msg.letters + 1] = l
+            list[#list + 1] = l
+        end
+        msg.wordsL[wi] = { list = list }
+    end
+    for _, l in ipairs(msg.letters) do
+        for n = 1, K.CLOUD_PUFFS do
+            local w = makeText(l.ch, size)
+            w:SetTintColor(n % 2 == 0 and shade or smoke)
+            w:Reparent(box, -1)
+            local ang = math.random() * math.pi * 2
+            local d = (0.35 + math.random() * 0.65) * K.CLOUD_JITTER * size
+            l.puffs[n] = {
+                w = w,
+                ox = math.cos(ang) * d,
+                oy = math.sin(ang) * d,
+                sc = 1 + math.random() * K.CLOUD_PUFF_SCALE,
+                drift = math.random() * math.pi * 2,
+                op = -1,
+            }
+        end
+        l.main = makeText(l.ch, size)
+        l.main:SetTintColor(smoke)
+        l.main:Reparent(box, -1)
+    end
+    box:Reparent(root, -1)
+    msg.box = box
+    F.skyMeasure(msg)
+    F.cloudPlace(msg, cam)
+    return msg
+end
+
+function F.cloudPlace(msg, cam)
+    local D = K.CLOUD_D
+    local h = D * math.tan(math.rad(K.CLOUD_ANGLE))
+    local maxW = D * math.rad(K.CLOUD_ROW_DEG)
+    local full = F.skyWidth(msg, h, math.huge)
+    local rows = clamp(math.ceil(full / maxW), 1, K.CLOUD_ROWS)
+    if full > maxW * rows then
+        h = h * maxW * rows / full
+        full = maxW * rows
+    end
+    msg.h = h
+    msg.maxW = math.min(maxW, full / rows * 1.15 + h)
+    msg.radius = D
+    msg.slope = 0
+    msg.tx, msg.ty, msg.nx, msg.ny = cam.rx, cam.ry, -cam.fx, -cam.fy
+    msg.x, msg.y = cam.x + cam.fx * D, cam.y + cam.fy * D
+    local look = math.deg(math.asin(clamp(cam.pitch or 0, -1, 1)))
+    local base = clamp(look + K.CLOUD_ABOVE, K.CLOUD_LOW, K.CLOUD_HIGH)
+    local drop = (rows - 1) * ROW_GAP * h
+    local pick
+    for _, extra in ipairs({ 0, 7, 14 }) do
+        if not pick then
+            msg.z = cam.z + D * math.tan(math.rad(base + extra)) + drop * 0.5
+            local ok = true
+            for _, sAt in ipairs({ -full * 0.5, 0, full * 0.5 }) do
+                local x, y, z = F.skyPoint(msg, sAt, rows, -h * 0.5)
+                if ok and not F.skyClear(cam, x, y, z, K.CLOUD_OCCLUDERS) then
+                    ok = false
+                end
+            end
+            if ok then
+                pick = msg.z
+            end
+        end
+    end
+    msg.z = pick or msg.z
+    msg.laid = false
+end
+
+function F.cloudDraw(msg, cam)
+    local age = Mod.clock - msg.born
+    local fadeAt = #msg.letters * K.CLOUD_STEP + K.CLOUD_HOLD
+    if age > fadeAt + K.CLOUD_FADE then
+        return false
+    end
+    local dt = Mod.dt or 0.016
+    msg.x, msg.y = msg.x + msg.tx * K.CLOUD_WIND * dt, msg.y + msg.ty * K.CLOUD_WIND * dt
+    F.skyLayout(msg)
+    local vw, vh = hudSize(msg.root)
+    local ps = Mod.posScale
+    local fs = fontSizeOf(msg)
+    local m = msg.h / fs
+    local thin = clamp((age - fadeAt) / K.CLOUD_FADE, 0, 1)
+    local occ = Mod.clock - (msg.occAt or -1) >= K.CLOUD_OCC_EVERY
+    if occ then
+        msg.occAt = Mod.clock
+    end
+    msg.box:SetVisible(true)
+    msg.box:SetOpacity(1)
+    msg.box:SetTranslation(vec2(0, 0))
+    for _, wl in ipairs(msg.wordsL) do
+        local x, y, z = F.skyPoint(msg, wl.s, wl.row, 0)
+        if occ then
+            local hid = pointInFront(x, y, cam) and not F.skyClear(cam, x, y, z, K.CLOUD_OCCLUDERS)
+            wl.hiddenAt = hid and (wl.hiddenAt or Mod.clock) or nil
+        end
+        local hidden = wl.hiddenAt and Mod.clock - wl.hiddenAt >= K.SKY3_HIDE_AFTER
+        wl.vis = clamp((wl.vis or 1) + (hidden and -3 or 3) * dt, 0, 1)
+        for _, l in ipairs(wl.list) do
+            local since = age - (l.j - 1) * K.CLOUD_STEP
+            local ink = clamp(since / K.CLOUD_INK, 0, 1)
+            local lx, ly, lz, ltx, lty = F.skyPoint(msg, l.s, l.row, l.dz * msg.h)
+            local u, v, sx, sy, ang
+            if ink > 0 and wl.vis > 0.01 and pointInFront(lx, ly, cam) then
+                u, v = projectPoint(lx, ly, lz)
+                if u and (u < -0.2 or u > 1.2 or v < -0.2 or v > 1.2) then
+                    u = nil
+                end
+                if u then
+                    sx, sy, ang = wordFrame({ x = lx, y = ly, z = lz, f = { virtual = true, tx = ltx, ty = lty, tz = 0, ux = 0, uy = 0, uz = 1 } }, cam, vw, vh, m)
+                end
+            end
+            if sx and sx > 0.001 then
+                local big = math.max(sx, sy)
+                if big > K.SKY3_MAX_SCALE then
+                    sx, sy = sx * K.SKY3_MAX_SCALE / big, sy * K.SKY3_MAX_SCALE / big
+                end
+                local a = msg.alpha * ink * wl.vis
+                local px, py = (u - 0.5) * vw * ps, (v - 0.5) * vh * ps
+                local rot = ang + l.rot
+                local spread = 0.55 + 0.45 * ink + since * K.CLOUD_GROW + thin * K.CLOUD_BLOW
+                l.main:SetTranslation(vec2(px, py))
+                l.main:SetRotation(rot)
+                l.main:SetScale(vec2(sx, sy))
+                F.cloudOp(l, l.main, a * K.CLOUD_CORE * (1 - thin))
+                local puffA = a * K.CLOUD_PUFF_ALPHA * (1 - thin * thin)
+                for _, pf in ipairs(l.puffs) do
+                    local wob = math.sin(Mod.clock * 0.4 + pf.drift) * 0.02 * fs * (1 + 3 * thin)
+                    pf.w:SetTranslation(vec2(px + (pf.ox * spread + wob) * sy, py + (pf.oy * spread + wob * 0.5) * sy))
+                    pf.w:SetRotation(rot)
+                    local g = pf.sc * (1 + 0.3 * thin)
+                    pf.w:SetScale(vec2(sx * g, sy * g))
+                    F.cloudOp(pf, pf.w, puffA)
+                end
+            else
+                F.cloudOp(l, l.main, 0)
+                for _, pf in ipairs(l.puffs) do
+                    F.cloudOp(pf, pf.w, 0)
+                end
+            end
+        end
+    end
+    return true
+end
+
+local function dropSkyMsg()
+    local m = Mod.skyMsg
+    Mod.skyMsg = nil
+    if m and m.box and m.root then
+        pcall(function()
+            m.root:RemoveChild(m.box)
+        end)
+    end
+end
+
+local function skyWrite(text)
+    local cam = cameraBasis()
+    local root = hudRoot()
+    if not cam or not root then
+        return
+    end
+    dropSkyMsg()
+    Mod.skyMsg = F.cloudBuild(text, cam, root)
+end
+
+local function updateSkyMsg(cam)
+    if not F.cloudDraw(Mod.skyMsg, cam) then
+        dropSkyMsg()
+    end
+end
+
 local FLAGS = 0
+
+function F.flag(v)
+    return v and "1" or "0"
+end
+
+function F.oneLine(v)
+    return (tostring(v or ""):gsub("[\r\n]+", " "))
+end
+
+function F.readKeys(name)
+    local f = io.open(name, "r")
+    if not f then
+        return nil
+    end
+    local keys, done = {}, false
+    for row in f:lines() do
+        if row == "end" then
+            done = true
+        else
+            local k, v = row:match("^([%w_]+)=(.*)$")
+            if k then
+                keys[k] = v
+            end
+        end
+    end
+    f:close()
+    return done and keys or nil
+end
+
+function F.number(v, lo, hi, old)
+    local n = tonumber(v)
+    if not n then
+        return old
+    end
+    return clamp(n, lo, hi)
+end
+
+function F.command(name)
+    if name == "test_line" then
+        spawn("Monte le son encore une fois ce soir", false)
+    elseif name == "test_chorus" then
+        spawn("Encore une fois", true)
+    elseif name == "test_sky" then
+        pcall(skyWrite, "Monte le son encore une fois, toute la ville nous entend ce soir")
+    elseif name == "clear_tags" then
+        clearTags()
+    elseif name == "radio_restart" then
+        Mod.radioSince = Mod.clock
+        Mod.radioFresh = true
+    end
+end
+
+function F.readControl()
+    local c = F.readKeys(K.CONTROL)
+    if not c then
+        return
+    end
+    local id, name = (c.cmd or ""):match("^(%d+)%s+([%w_]+)$")
+    if Mod.cmdSeen == nil then
+        Mod.cmdSeen = id or ""
+    elseif id and id ~= Mod.cmdSeen then
+        Mod.cmdSeen = id
+        pcall(F.command, name)
+    end
+    if c.rev == Mod.ctlRev then
+        return
+    end
+    Mod.ctlRev = c.rev
+    if c.enabled then
+        Mod.enabled = c.enabled == "1"
+    end
+    if c.walls then
+        Mod.walls = c.walls == "1"
+    end
+    if c.tags and GLYPHS then
+        Mod.tags = c.tags == "1"
+    end
+    if c.open == "air" or c.open == "fake" or c.open == "sky" then
+        Mod.openMode = c.open
+    end
+    if c.style == "kinetic" or c.style == "karaoke" then
+        Mod.skyStyle = c.style
+    end
+    if c.color == "white" then
+        Mod.colorMode = 1
+    elseif c.color == "album" then
+        Mod.colorMode = 2
+    elseif c.color == "sky" then
+        Mod.colorMode = 3
+    end
+    for i, f in ipairs(FONTS) do
+        if c.font and c.font:lower() == f.name:lower() then
+            Mod.font = i
+        end
+    end
+    Mod.size = F.number(c.size, 0.4, 2.5, Mod.size)
+    Mod.glow = F.number(c.glow, 0, 0.35, Mod.glow)
+    Mod.posScale = F.number(c.pos, 0.25, 2.5, Mod.posScale)
+    if c.rotflip then
+        Mod.rotFlip = c.rotflip == "1"
+    end
+    if c.flipy then
+        Mod.flipY = c.flipy == "1"
+    end
+    if c.radio then
+        Mod.radio = c.radio == "1"
+    end
+end
+
+function F.nameText(n)
+    if n == nil then
+        return "", ""
+    end
+    local raw = ""
+    pcall(function()
+        raw = Game.NameToString(n)
+    end)
+    if not raw or raw == "" then
+        pcall(function()
+            raw = n.value or tostring(n)
+        end)
+    end
+    if not raw or raw == "" or raw == "None" then
+        return "", ""
+    end
+    local text = ""
+    pcall(function()
+        text = GetLocalizedTextByKey(n)
+    end)
+    if not text or text == "" then
+        pcall(function()
+            text = GetLocalizedText(raw)
+        end)
+    end
+    if not text or text == "" or text:match("^LocKey") then
+        text = raw
+    end
+    return text, raw
+end
+
+function F.tryCall(obj, names)
+    for _, name in ipairs(names) do
+        local ok, v = pcall(function()
+            return obj[name](obj)
+        end)
+        if ok and v ~= nil then
+            return v, name
+        end
+    end
+    return nil
+end
+
+function F.radioNow()
+    local player = Game.GetPlayer()
+    if not player then
+        return nil
+    end
+    local veh = Game.GetMountedVehicle(player)
+    if veh then
+        local on = F.tryCall(veh, { "IsRadioReceiverActive" })
+        if on then
+            local st = F.tryCall(veh, { "GetRadioReceiverStationName" })
+            local tr = F.tryCall(veh, { "GetRadioReceiverTrackName" })
+            local station = F.nameText(st)
+            local track, raw = F.nameText(tr)
+            return "voiture", station, track, raw
+        end
+    end
+    local radio = F.tryCall(player, { "GetPocketRadio" })
+    if radio then
+        local on = F.tryCall(radio, { "IsActive", "IsOn", "IsPlaying" })
+        if on then
+            local st = F.tryCall(radio, { "GetStationName", "GetCurrentStationName", "GetStation" })
+            local tr, how = F.tryCall(radio, { "GetTrackName", "GetCurrentTrackName", "GetTrack" })
+            local station = type(st) == "number" and ("station " .. st) or F.nameText(st)
+            local track, raw = F.nameText(tr)
+            return "radio de poche" .. (how and "" or " (morceau introuvable)"), station, track, raw
+        end
+    end
+    return nil
+end
+
+function F.pollRadio()
+    local ok, src, station, track, raw = pcall(F.radioNow)
+    if not ok then
+        Mod.radioInfo = "erreur : " .. tostring(src)
+        src = nil
+    end
+    if not src or not track or track == "" then
+        Mod.radioOn = false
+        Mod.radioTrack = nil
+        if ok then
+            Mod.radioInfo = src and (src .. " allumée, morceau inconnu") or "aucune radio allumée"
+        end
+        return
+    end
+    if track ~= Mod.radioTrack then
+        Mod.radioFresh = Mod.radioOn == true and Mod.radioTrack ~= nil
+        Mod.radioTrack = track
+        Mod.radioSince = Mod.clock
+    end
+    Mod.radioOn = true
+    Mod.radioSrc, Mod.radioStation, Mod.radioRaw = src, station or "", raw or ""
+    Mod.radioInfo = string.format("%s : %s | %s", src, Mod.radioStation, track)
+end
+
+function F.writeState()
+    local fresh = 0
+    for _, h in pairs(Mod.hits) do
+        if Mod.clock - h.at <= SCAN_FRESH then
+            fresh = fresh + 1
+        end
+    end
+    local t = current()
+    local rows = {
+        "rev=" .. F.oneLine(Mod.ctlRev or ""),
+        "status=" .. F.oneLine(Mod.status),
+        "renderer=" .. F.oneLine(Mod.renderer),
+        "hud=" .. F.oneLine(Mod.hud),
+        "walls_info=" .. F.oneLine(Mod.wallInfo),
+        "surfaces=" .. fresh,
+        "small_walls=" .. (Mod.smallWalls or 0),
+        "aim=" .. F.oneLine(Mod.aimMat or "?"),
+        "last_mat=" .. F.oneLine(Mod.lastMat or "?"),
+        "speed=" .. string.format("%.0f", (Mod.speed or 0) * 3.6),
+        "in_car=" .. F.flag(Mod.inCar),
+        "tag_info=" .. F.oneLine(Mod.tagInfo),
+        "tags_live=" .. (Mod.tagLive or 0),
+        "tags_queue=" .. #Mod.tagQueue,
+        "line=" .. F.oneLine(t and t.text or ""),
+        "glyphs=" .. F.flag(GLYPHS ~= nil),
+        "enabled=" .. F.flag(Mod.enabled),
+        "walls=" .. F.flag(Mod.walls),
+        "tags=" .. F.flag(Mod.tags),
+        "open=" .. Mod.openMode,
+        "style=" .. Mod.skyStyle,
+        "color=" .. ({ "white", "album", "sky" })[Mod.colorMode],
+        "font=" .. (FONTS[Mod.font] or FONTS[1]).name:lower(),
+        "size=" .. string.format("%.2f", Mod.size),
+        "glow=" .. string.format("%.3f", Mod.glow),
+        "pos=" .. string.format("%.2f", Mod.posScale),
+        "rotflip=" .. F.flag(Mod.rotFlip),
+        "flipy=" .. F.flag(Mod.flipY),
+        "radio=" .. F.flag(Mod.radio),
+        "radio_on=" .. F.flag(Mod.radio and Mod.radioOn),
+        "radio_src=" .. F.oneLine(Mod.radioSrc or ""),
+        "radio_station=" .. F.oneLine(Mod.radioStation or ""),
+        "radio_track=" .. F.oneLine(Mod.radioTrack or ""),
+        "radio_raw=" .. F.oneLine(Mod.radioRaw or ""),
+        "radio_elapsed=" .. string.format("%.2f", Mod.clock - (Mod.radioSince or Mod.clock)),
+        "radio_fresh=" .. F.flag(Mod.radioFresh),
+        "radio_info=" .. F.oneLine(Mod.radioInfo),
+        "end",
+    }
+    local f = io.open(K.STATE, "w")
+    if f then
+        f:write(table.concat(rows, "\n") .. "\n")
+        f:close()
+    end
+end
+
+function F.tick(dt)
+    Mod.ctlIn = (Mod.ctlIn or 0) - dt
+    if Mod.ctlIn <= 0 then
+        Mod.ctlIn = K.CONTROL_EVERY
+        pcall(F.readControl)
+    end
+    Mod.radioIn = (Mod.radioIn or 0) - dt
+    if Mod.radioIn <= 0 then
+        Mod.radioIn = K.RADIO_EVERY
+        if Mod.radio then
+            F.pollRadio()
+        else
+            Mod.radioOn = false
+            Mod.radioInfo = "désactivée"
+        end
+    end
+    Mod.stateIn = (Mod.stateIn or 0) - dt
+    if Mod.stateIn <= 0 then
+        Mod.stateIn = K.STATE_EVERY
+        pcall(F.writeState)
+    end
+end
 
 local function drawImGui(i, t, cam)
     local a = alphaOf(t)
@@ -1273,6 +3568,11 @@ registerForEvent("onShutdown", function()
     for _, t in ipairs(Mod.texts) do
         dropInk(t)
     end
+    clearTags()
+    dropSkyMsg()
+    if Mod.preload then
+        despawnHolder(Mod.preload.holder)
+    end
 end)
 
 registerForEvent("onOverlayOpen", function()
@@ -1286,6 +3586,7 @@ end)
 registerForEvent("onUpdate", function(dt)
     Mod.clock = Mod.clock + dt
     Mod.dt = dt
+    F.tick(dt)
     local okCar, car = pcall(function()
         return Game.GetMountedVehicle(Game.GetPlayer())
     end)
@@ -1315,6 +3616,16 @@ registerForEvent("onUpdate", function(dt)
         end
     end
     Mod.texts = kept
+    if #Mod.tagQueue > 0 then
+        local ok, err = pcall(spawnQueued)
+        if not ok then
+            Mod.tagInfo = "erreur de pose : " .. tostring(err)
+            Mod.tagQueue = {}
+        end
+    end
+    if #Mod.oldLines > 0 then
+        trimOldLines()
+    end
     if not Mod.enabled then
         return
     end
@@ -1324,6 +3635,24 @@ registerForEvent("onUpdate", function(dt)
     end
     if Mod.walls then
         pcall(scanStep, cam, SCAN_PER_FRAME)
+    end
+    if Mod.skyMsg then
+        local ok = pcall(updateSkyMsg, cam)
+        if not ok then
+            dropSkyMsg()
+        end
+    end
+    if Mod.tags and Mod.walls and Mod.alive and Mod.clock >= (Mod.preloadAt or 0) then
+        Mod.preloadAt = Mod.clock + K.PRELOAD_EVERY
+        pcall(preloadGlyphs, cam)
+    end
+    if Mod.overlay and Mod.clock >= (Mod.aimAt or 0) then
+        Mod.aimAt = Mod.clock + 0.3
+        pcall(function()
+            local h = math.sqrt(math.max(0, 1 - cam.pitch * cam.pitch))
+            local r = raycast(cam.x, cam.y, cam.z, cam.x + cam.fx * h * 60, cam.y + cam.fy * h * 60, cam.z + cam.pitch * 60)
+            Mod.aimMat = r and (r.mat or "inconnue") or "rien"
+        end)
     end
     for _, t in ipairs(Mod.texts) do
         if t.ink and t.box then
@@ -1350,7 +3679,13 @@ registerForEvent("onDraw", function()
                     fresh = fresh + 1
                 end
             end
-            ImGui.Text("Murs : " .. Mod.wallInfo .. " (" .. fresh .. " surfaces autour)")
+            ImGui.Text("Murs : " .. Mod.wallInfo .. " (" .. fresh .. " surfaces autour, " .. (Mod.smallWalls or 0) .. " petits murs ignorés)")
+            ImGui.Text(string.format(
+                "Surface visée : %s | dernier tag sur : %s | surfaces lumineuses évitées : %d",
+                tostring(Mod.aimMat or "?"),
+                tostring(Mod.lastMat or "?"),
+                Mod.badSeen or 0
+            ))
             local bad = {}
             for g in pairs(Mod.badGroups) do
                 bad[#bad + 1] = g
@@ -1363,6 +3698,30 @@ registerForEvent("onDraw", function()
             ))
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
             Mod.walls = ImGui.Checkbox("Taguer sur les murs", Mod.walls)
+            local openNames = { air = "Textes dans les airs", fake = "Faux murs", sky = "Lettres 3D dans le ciel" }
+            if ImGui.BeginCombo("Sans grand mur", openNames[Mod.openMode] or openNames.air) then
+                if ImGui.Selectable("Lettres 3D dans le ciel", Mod.openMode == "sky") then
+                    Mod.openMode = "sky"
+                end
+                if ImGui.Selectable("Textes dans les airs", Mod.openMode == "air") then
+                    Mod.openMode = "air"
+                end
+                if ImGui.Selectable("Faux murs", Mod.openMode == "fake") then
+                    Mod.openMode = "fake"
+                end
+                ImGui.EndCombo()
+            end
+            if ImGui.BeginCombo("Style des lettres 3D", Mod.skyStyle == "karaoke" and "Karaoké" or "Cinétique") then
+                if ImGui.Selectable("Cinétique", Mod.skyStyle == "kinetic") then
+                    Mod.skyStyle = "kinetic"
+                end
+                if ImGui.Selectable("Karaoké", Mod.skyStyle == "karaoke") then
+                    Mod.skyStyle = "karaoke"
+                end
+                ImGui.EndCombo()
+            end
+            Mod.radio = ImGui.Checkbox("Paroles de la radio du jeu", Mod.radio)
+            ImGui.Text("Radio : " .. tostring(Mod.radioInfo))
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
             Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
             Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
@@ -1382,6 +3741,25 @@ registerForEvent("onDraw", function()
             ImGui.SameLine()
             if ImGui.Button("Tester un refrain") then
                 spawn("Encore une fois", true)
+            end
+            if ImGui.Button("Tester un message dans le ciel") then
+                pcall(skyWrite, "Monte le son encore une fois, toute la ville nous entend ce soir")
+            end
+            ImGui.Separator()
+            if GLYPHS then
+                Mod.tags = ImGui.Checkbox("Vraies lettres sur les murs", Mod.tags)
+                if GLYPHS.colors and ImGui.BeginCombo("Couleur des lettres", COLOR_MODES[Mod.colorMode]) then
+                    for i, name in ipairs(COLOR_MODES) do
+                        if ImGui.Selectable(name, i == Mod.colorMode) then
+                            Mod.colorMode = i
+                        end
+                    end
+                    ImGui.EndCombo()
+                end
+            end
+            ImGui.Text(string.format("Tags : %s | %d lettres posées, %d en attente", Mod.tagInfo, Mod.tagLive, #Mod.tagQueue))
+            if ImGui.Button("Effacer les tags") then
+                clearTags()
             end
         end
         ImGui.End()

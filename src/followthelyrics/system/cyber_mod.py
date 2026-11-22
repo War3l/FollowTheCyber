@@ -1,0 +1,246 @@
+import contextlib
+import os
+import time
+
+from followthelyrics.config import settings
+from followthelyrics.playback import track
+
+RADIO_APP = "cyberpunk-radio"
+STATE_FRESH = 3.0
+
+TOGGLES = ("enabled", "walls", "tags", "rotflip", "flipy", "radio")
+CHOICES = {
+    "open": ("sky", "air", "fake"),
+    "style": ("kinetic", "karaoke"),
+    "color": ("sky", "album", "white"),
+    "font": ("rajdhani", "orbitron"),
+}
+NUMBERS = {
+    "size": (0.4, 2.5),
+    "glow": (0.0, 0.35),
+    "pos": (0.25, 2.5),
+}
+DEFAULTS = {
+    "enabled": True,
+    "walls": True,
+    "tags": True,
+    "rotflip": False,
+    "flipy": False,
+    "radio": True,
+    "open": "sky",
+    "style": "kinetic",
+    "color": "sky",
+    "font": "rajdhani",
+    "size": 1.0,
+    "glow": 0.1,
+    "pos": 1.0,
+}
+RADIO_OFFSET = (-15.0, 15.0)
+
+
+def enabled():
+    return settings.CYBER or bool(os.environ.get("FTL_CYBER"))
+
+
+def clean(values):
+    out = dict(DEFAULTS)
+    if not isinstance(values, dict):
+        return out
+    for key in TOGGLES:
+        if isinstance(values.get(key), bool):
+            out[key] = values[key]
+    for key, allowed in CHOICES.items():
+        if values.get(key) in allowed:
+            out[key] = values[key]
+    for key, (lo, hi) in NUMBERS.items():
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            out[key] = min(hi, max(lo, float(values[key])))
+    return out
+
+
+def from_state(state):
+    values = {}
+    for key in TOGGLES:
+        if state.get(key) in ("0", "1"):
+            values[key] = state[key] == "1"
+    for key, allowed in CHOICES.items():
+        if state.get(key) in allowed:
+            values[key] = state[key]
+    for key in NUMBERS:
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            values[key] = float(state[key])
+    return values
+
+
+def differs(cfg_values, state_values):
+    changed = {}
+    for key, value in state_values.items():
+        old = cfg_values.get(key)
+        if key in NUMBERS:
+            if old is None or abs(float(old) - value) > 0.006:
+                changed[key] = value
+        elif old != value:
+            changed[key] = value
+    return changed
+
+
+def control_rows(values, rev, cmd=""):
+    v = clean(values)
+    rows = [f"rev={rev}", f"cmd={cmd}"]
+    rows.extend(f"{key}={'1' if v[key] else '0'}" for key in TOGGLES)
+    rows.extend(f"{key}={v[key]}" for key in CHOICES)
+    rows.append(f"size={v['size']:.2f}")
+    rows.append(f"glow={v['glow']:.3f}")
+    rows.append(f"pos={v['pos']:.2f}")
+    rows.append("end")
+    return rows
+
+
+def split_track(text):
+    text = " ".join(str(text or "").split())
+    for sep in (" - ", " – ", " — "):
+        if sep in text:
+            artist, title = text.split(sep, 1)
+            if artist.strip() and title.strip():
+                return title.strip(), track.clean_artist(artist.strip())
+    return text, ""
+
+
+def radio_track(state, age, offset=0.0):
+    if not state or age > STATE_FRESH or state.get("radio_on") != "1":
+        return None
+    if state.get("radio_fresh") != "1":
+        return None
+    name = state.get("radio_track", "")
+    title, artist = split_track(name)
+    if not title:
+        return None
+    try:
+        elapsed = float(state.get("radio_elapsed", "0"))
+    except ValueError:
+        elapsed = 0.0
+    return track.NowPlaying(
+        title=title,
+        artist=artist,
+        album=state.get("radio_station", ""),
+        duration=0.0,
+        position=max(0.0, elapsed + age + offset),
+        playing=True,
+        app=RADIO_APP,
+    )
+
+
+class RadioFeed:
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.state = None
+        self.read_at = 0.0
+        self.offset = 0.0
+        self.active = True
+
+    def update(self, state, age):
+        self.state = state
+        self.read_at = self.clock() - age
+
+    def __call__(self):
+        if not self.active or self.state is None:
+            return None
+        return radio_track(self.state, self.clock() - self.read_at, self.offset)
+
+
+def clean_offset(value):
+    try:
+        return min(RADIO_OFFSET[1], max(RADIO_OFFSET[0], float(value)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+class CyberLink:
+    EDIT_HOLD = 1.5
+    RESEND = 1.0
+
+    def __init__(self, cfg, bridge, save, clock=time.monotonic):
+        self.cfg = cfg
+        self.bridge = bridge
+        self.save = save
+        self.clock = clock
+        cfg["cyber_mod"] = clean(cfg.get("cyber_mod"))
+        cfg["cyber_radio_offset"] = clean_offset(cfg.get("cyber_radio_offset"))
+        self.rev = int(time.time()) % 1_000_000
+        self.cmd_id = self.rev * 10
+        self.cmd = ""
+        self.edited_at = -1e9
+        self.resent_at = -1e9
+        self.state = None
+        self.age = 0.0
+        self.sent_folder = None
+        self.radio = RadioFeed(clock)
+        self.radio.offset = cfg["cyber_radio_offset"]
+        self.radio.active = cfg["cyber_mod"]["radio"]
+        bridge.attach_folder(cfg.get("cyber_dir"))
+
+    @property
+    def values(self):
+        return self.cfg["cyber_mod"]
+
+    def set(self, key, value):
+        values = dict(self.values)
+        values[key] = value
+        values = clean(values)
+        if values == self.values:
+            return
+        self.cfg["cyber_mod"] = values
+        self.radio.active = values["radio"]
+        self.rev += 1
+        self.edited_at = self.clock()
+        self.save()
+        self.send()
+
+    def set_offset(self, value):
+        self.cfg["cyber_radio_offset"] = clean_offset(value)
+        self.radio.offset = self.cfg["cyber_radio_offset"]
+        self.save()
+
+    def command(self, name):
+        self.cmd_id += 1
+        self.cmd = f"{self.cmd_id} {name}"
+        return self.send()
+
+    def send(self):
+        return self.bridge.write_control(
+            control_rows(self.values, self.rev, self.cmd)
+        )
+
+    def connected(self):
+        return self.state is not None and self.age <= STATE_FRESH
+
+    def poll(self):
+        folder = self.bridge.folder
+        if folder is not None and str(folder) != self.cfg.get("cyber_dir"):
+            self.cfg["cyber_dir"] = str(folder)
+            self.save()
+        if folder != self.sent_folder:
+            self.sent_folder = folder
+            if folder is not None:
+                self.send()
+        state, age = self.bridge.read_state()
+        self.state, self.age = state, age
+        self.radio.update(state, age)
+        if not self.connected():
+            return
+        now = self.clock()
+        if state.get("rev") != str(self.rev):
+            if now - self.resent_at >= self.RESEND:
+                self.resent_at = now
+                self.send()
+            return
+        if now - self.edited_at < self.EDIT_HOLD:
+            return
+        changed = differs(self.values, from_state(state))
+        if changed:
+            values = dict(self.values)
+            values.update(changed)
+            self.cfg["cyber_mod"] = clean(values)
+            self.radio.active = self.cfg["cyber_mod"]["radio"]
+            self.save()
+            self.send()
