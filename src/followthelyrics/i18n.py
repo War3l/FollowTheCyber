@@ -1573,4 +1573,24 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "El mod de Cyberpunk, ajustado desde aquí mientras juegas.",
         "Cyberpunk 模组，游戏时在这里调整。",
     ),
+    "Afficher": (
+        "Show",
+        "Mostrar",
+        "显示",
+    ),
+    "Murs": (
+        "Walls",
+        "Paredes",
+        "墙面",
+    ),
+    "Les deux": (
+        "Both",
+        "Ambos",
+        "两者",
+    ),
+    "Lettres 3D : de vraies lettres en relief posées en arc dans les coins de ta vue. Murs : les paroles taguées sur les grands murs autour de toi. Les deux : sur les murs quand il y en a, en lettres 3D sinon.": (
+        "3D letters: real raised letters set in an arc in the corners of your view. Walls: the lyrics tagged on the big walls around you. Both: on the walls when there are some, in 3D letters otherwise.",
+        "Letras 3D: letras en relieve colocadas en arco en las esquinas de tu vista. Paredes: la letra pintada como un grafiti en las paredes grandes a tu alrededor. Ambos: en las paredes cuando las hay, en letras 3D si no.",
+        "3D 字母：立体字母以弧形排列在视野角落。墙面：歌词像涂鸦一样印在你周围的大墙上。两者：有墙时显示在墙上，否则显示为 3D 字母。",
+    ),
 }

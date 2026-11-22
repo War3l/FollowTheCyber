@@ -40,16 +40,6 @@ NOT_FOUND = {
 
 TOGGLE_ROWS: tuple[tuple[str, str, str | None], ...] = (
     ("enabled", "Paroles dans le jeu", "Coupe tout l'affichage du mod."),
-    (
-        "walls",
-        "Taguer sur les murs",
-        "Les paroles se posent sur les grands murs autour de toi.",
-    ),
-    (
-        "tags",
-        "Vraies lettres sur les murs",
-        "Des lettres posées dans le monde, comme un tag.",
-    ),
 )
 FLIP_ROWS: tuple[tuple[str, str, str | None], ...] = (
     ("rotflip", "Inverser l'inclinaison sur les murs", None),
@@ -57,12 +47,12 @@ FLIP_ROWS: tuple[tuple[str, str, str | None], ...] = (
 )
 CHOICE_ROWS: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
     (
-        "open",
-        "Sans grand mur",
-        {"sky": "Lettres 3D", "air": "Textes flottants", "fake": "Faux murs"},
+        "show",
+        "Afficher",
+        {"sky": "Lettres 3D", "walls": "Murs", "both": "Les deux"},
         "Lettres 3D : de vraies lettres en relief posées en arc dans les coins "
-        "de ta vue, fixes même quand tu passes dedans. Sinon des textes qui te "
-        "suivent, ou des faux murs plantés dans le décor.",
+        "de ta vue. Murs : les paroles taguées sur les grands murs autour de "
+        "toi. Les deux : sur les murs quand il y en a, en lettres 3D sinon.",
     ),
     (
         "style",

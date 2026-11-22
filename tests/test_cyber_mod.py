@@ -45,24 +45,35 @@ def make_link(tmp_path, cfg=None):
 
 def test_clean_keeps_valid_values_and_bounds_numbers():
     values = cyber_mod.clean(
-        {"open": "fake", "size": 9, "glow": "x", "walls": "yes", "font": "?"}
+        {"show": "walls", "size": 9, "glow": "x", "walls": "yes", "font": "?"}
     )
-    assert values["open"] == "fake"
+    assert values["show"] == "walls"
     assert values["size"] == 2.5
     assert values["glow"] == cyber_mod.DEFAULTS["glow"]
     assert values["walls"] is True
     assert values["font"] == "rajdhani"
 
 
+def test_show_decides_walls_and_always_uses_3d_letters_without_wall():
+    sky = cyber_mod.clean({"show": "sky", "open": "fake", "tags": False})
+    assert (sky["walls"], sky["tags"], sky["open"]) == (False, True, "sky")
+    both = cyber_mod.clean({"show": "both", "walls": False})
+    assert (both["walls"], both["open"]) == (True, "sky")
+    assert cyber_mod.clean({"walls": False})["show"] == "sky"
+    assert cyber_mod.clean({"walls": True})["show"] == "both"
+
+
 def test_control_rows_end_with_a_marker():
     rows = cyber_mod.control_rows(
-        {"open": "fake", "size": 1.3}, 7, "3 test_line"
+        {"show": "walls", "size": 1.3}, 7, "3 test_line"
     )
     keys = dict(r.split("=", 1) for r in rows if "=" in r)
     assert rows[-1] == "end"
     assert keys["rev"] == "7"
     assert keys["cmd"] == "3 test_line"
-    assert keys["open"] == "fake"
+    assert keys["show"] == "walls"
+    assert keys["walls"] == "1"
+    assert keys["open"] == "sky"
     assert keys["size"] == "1.30"
     assert keys["radio"] == "1"
 
@@ -91,11 +102,12 @@ def test_changing_a_setting_bumps_the_revision(tmp_path):
     link, mod, cfg, _clock, saves = make_link(tmp_path)
     link.poll()
     before = link.rev
-    link.set("open", "fake")
+    link.set("show", "sky")
     keys, _ = read_control(mod)
     assert link.rev == before + 1
-    assert keys["open"] == "fake"
-    assert cfg["cyber_mod"]["open"] == "fake"
+    assert keys["show"] == "sky"
+    assert keys["walls"] == "0"
+    assert cfg["cyber_mod"]["show"] == "sky"
     assert saves
 
 
@@ -112,16 +124,16 @@ def test_link_resends_when_the_mod_has_older_settings(tmp_path):
 def test_settings_changed_in_game_come_back_to_the_app(tmp_path):
     link, mod, cfg, clock, _saves = make_link(tmp_path)
     link.poll()
-    rows = [f"rev={link.rev}", "open=fake", "size=1.70", "walls=0"]
+    rows = [f"rev={link.rev}", "show=walls", "size=1.70", "open=fake"]
     write_state(mod, [*rows, "style=karaoke"])
     clock.now += 5
     link.poll()
-    assert cfg["cyber_mod"]["open"] == "fake"
+    assert cfg["cyber_mod"]["show"] == "walls"
     assert cfg["cyber_mod"]["size"] == 1.7
-    assert cfg["cyber_mod"]["walls"] is False
+    assert cfg["cyber_mod"]["open"] == "sky"
     assert cfg["cyber_mod"]["style"] == "karaoke"
     keys, _ = read_control(mod)
-    assert keys["open"] == "fake"
+    assert keys["show"] == "walls"
 
 
 def test_fresh_edit_is_not_overwritten_by_an_old_state(tmp_path):

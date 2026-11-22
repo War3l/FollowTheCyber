@@ -303,7 +303,8 @@ local Mod = {
     hud = "?",
     font = 1,
     flipY = false,
-    openMode = "air",
+    openMode = "sky",
+    show = "both",
     skyStyle = "kinetic",
     dev = false,
     version = "",
@@ -343,6 +344,12 @@ if not GLYPHS_OK or type(GLYPHS) ~= "table" then
 end
 Mod.tags = GLYPHS ~= nil
 Mod.colorMode = 2
+
+function F.applyShow()
+    Mod.walls = Mod.show ~= "sky"
+    Mod.tags = GLYPHS ~= nil
+    Mod.openMode = "sky"
+end
 Mod.albumColor = nil
 local COLOR_MODES = { "Blanc", "Couleur de l'album", "Couleur du ciel" }
 
@@ -1769,7 +1776,7 @@ local function placeWord(t, i, cam)
             Mod.lastLine = "wall"
         end
         if not seg and t.tagMode then
-            if t.allowAir then
+            if t.allowAir and Mod.show ~= "walls" then
                 startAir(t, i, cam)
             end
             return
@@ -1996,7 +2003,7 @@ local function spawn(text, chorus)
         t.wordMode = false
     end
     if t.tagMode then
-        t.airFirst = t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR)
+        t.airFirst = Mod.show ~= "walls" and (t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR))
     end
     Mod.renderer = t.tagMode and "lettres posées dans le monde" or (t.ink and "textes du jeu" or "ImGui (secours)")
     table.insert(Mod.texts, t)
@@ -3325,6 +3332,10 @@ function F.readControl()
     if c.open == "air" or c.open == "fake" or c.open == "sky" then
         Mod.openMode = c.open
     end
+    if c.show == "sky" or c.show == "walls" or c.show == "both" then
+        Mod.show = c.show
+        F.applyShow()
+    end
     if c.style == "kinetic" or c.style == "karaoke" then
         Mod.skyStyle = c.style
     end
@@ -3484,6 +3495,7 @@ function F.writeState()
         "walls=" .. F.flag(Mod.walls),
         "tags=" .. F.flag(Mod.tags),
         "open=" .. Mod.openMode,
+        "show=" .. Mod.show,
         "style=" .. Mod.skyStyle,
         "color=" .. ({ "white", "album", "sky" })[Mod.colorMode],
         "font=" .. (FONTS[Mod.font] or FONTS[1]).name:lower(),
@@ -3713,17 +3725,13 @@ registerForEvent("onDraw", function()
             ))
             end
             Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
-            Mod.walls = ImGui.Checkbox("Taguer sur les murs", Mod.walls)
-            local openNames = { air = "Textes dans les airs", fake = "Faux murs", sky = "Lettres 3D dans le ciel" }
-            if ImGui.BeginCombo("Sans grand mur", openNames[Mod.openMode] or openNames.air) then
-                if ImGui.Selectable("Lettres 3D dans le ciel", Mod.openMode == "sky") then
-                    Mod.openMode = "sky"
-                end
-                if ImGui.Selectable("Textes dans les airs", Mod.openMode == "air") then
-                    Mod.openMode = "air"
-                end
-                if ImGui.Selectable("Faux murs", Mod.openMode == "fake") then
-                    Mod.openMode = "fake"
+            local showNames = { sky = "Lettres 3D", walls = "Murs", both = "Les deux" }
+            if ImGui.BeginCombo("Afficher", showNames[Mod.show] or showNames.both) then
+                for _, k in ipairs({ "sky", "walls", "both" }) do
+                    if ImGui.Selectable(showNames[k], Mod.show == k) then
+                        Mod.show = k
+                        F.applyShow()
+                    end
                 end
                 ImGui.EndCombo()
             end
@@ -3771,7 +3779,6 @@ registerForEvent("onDraw", function()
             end
             ImGui.Separator()
             if GLYPHS then
-                Mod.tags = ImGui.Checkbox("Vraies lettres sur les murs", Mod.tags)
                 if GLYPHS.colors and ImGui.BeginCombo("Couleur des lettres", COLOR_MODES[Mod.colorMode]) then
                     for i, name in ipairs(COLOR_MODES) do
                         if ImGui.Selectable(name, i == Mod.colorMode) then

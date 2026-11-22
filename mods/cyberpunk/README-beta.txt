@@ -37,8 +37,10 @@ How to use it
 -------------
 - Keep FollowTheCyber open while you play and play some music.
 - The Cyber tab in the app has all the settings, and they change live in the
-  game: 3D letters or floating text, kinetic or karaoke style, colors, size,
-  glow, font.
+  game. "Show" picks how the lyrics appear: 3D letters (raised letters in an
+  arc around your view), Walls (lyrics tagged on the walls and the ground
+  around you), or Both (on a wall when there's one, 3D letters otherwise).
+  You can also pick kinetic or karaoke style, colors, size, glow and font.
 - "Check that it works" shows a test line in front of you, no music needed.
 - The same settings are also in the Cyber Engine Tweaks overlay, in the
   "FollowTheLyrics" window (that window is only in French for now).

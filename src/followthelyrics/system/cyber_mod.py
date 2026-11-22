@@ -12,6 +12,7 @@ STATE_FRESH = 3.0
 
 TOGGLES = ("enabled", "walls", "tags", "rotflip", "flipy", "radio")
 CHOICES = {
+    "show": ("sky", "walls", "both"),
     "open": ("sky", "air", "fake"),
     "style": ("kinetic", "karaoke"),
     "color": ("sky", "album", "white"),
@@ -29,6 +30,7 @@ DEFAULTS = {
     "rotflip": False,
     "flipy": False,
     "radio": True,
+    "show": "both",
     "open": "sky",
     "style": "kinetic",
     "color": "sky",
@@ -38,6 +40,7 @@ DEFAULTS = {
     "pos": 1.0,
 }
 RADIO_OFFSET = (-15.0, 15.0)
+DERIVED = ("walls", "tags", "open")
 
 
 def enabled():
@@ -61,16 +64,26 @@ def clean(values):
     for key, (lo, hi) in NUMBERS.items():
         with contextlib.suppress(KeyError, TypeError, ValueError):
             out[key] = min(hi, max(lo, float(values[key])))
+    if (
+        values.get("show") not in CHOICES["show"]
+        and values.get("walls") is False
+    ):
+        out["show"] = "sky"
+    out["walls"] = out["show"] != "sky"
+    out["tags"] = True
+    out["open"] = "sky"
     return out
 
 
 def from_state(state):
     values = {}
     for key in TOGGLES:
+        if key in DERIVED:
+            continue
         if state.get(key) in ("0", "1"):
             values[key] = state[key] == "1"
     for key, allowed in CHOICES.items():
-        if state.get(key) in allowed:
+        if key not in DERIVED and state.get(key) in allowed:
             values[key] = state[key]
     for key in NUMBERS:
         with contextlib.suppress(KeyError, TypeError, ValueError):
