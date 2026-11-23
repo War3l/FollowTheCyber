@@ -777,7 +777,7 @@ def main():
     ap.add_argument("--seed", type=int, default=3)
     args, _unknown = ap.parse_known_args()
     logs.setup()
-    logger.info("FollowTheLyrics %s", version.current())
+    logger.info("%s %s", settings.SHOWN_NAME, version.current())
 
     desktop = platform_desktop.current()
     desktop.session.set_app_id("FollowTheLyrics.App")

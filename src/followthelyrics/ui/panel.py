@@ -113,7 +113,7 @@ if cyber_mod.enabled():
             "cyber",
             "Cyber",
             "cyber",
-            "FollowTheCyber",
+            settings.CYBER_NAME,
             "Le mod Cyberpunk, réglé d'ici pendant que tu joues.",
         ),
     )
@@ -369,7 +369,7 @@ class Panel(QWidget):
         logo = QLabel()
         logo.setPixmap(mark)
         logo.setFixedSize(46, 46)
-        logo.setToolTip(f"FollowTheLyrics {version.current()}")
+        logo.setToolTip(f"{settings.SHOWN_NAME} {version.current()}")
         lay.addWidget(logo)
         self.version = version.current()
         lay.addStretch(1)

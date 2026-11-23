@@ -8,6 +8,7 @@ from pathlib import Path
 
 from followthelyrics import logs
 from followthelyrics import version
+from followthelyrics.config import settings
 from followthelyrics.system import cyber_install
 from followthelyrics.system import game_bridge
 
@@ -28,6 +29,7 @@ def summary(link):
     root = cyber_install.root_from_mod_dir(folder) if folder else None
     info = {
         "app_version": version.current(),
+        "beta": settings.CYBER_BETA,
         "exe": os.path.basename(sys.executable),
         "system": platform.platform(),
         "dev": link.dev,

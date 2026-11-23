@@ -1,5 +1,5 @@
-FollowTheCyber - private beta
-=============================
+FollowTheCyber - private beta V2
+================================
 
 FollowTheCyber shows the lyrics of the song you are playing right inside
 Cyberpunk 2077: 3D letters around V, tags on the walls, or a message written
@@ -25,7 +25,7 @@ Install
 1. Install Cyber Engine Tweaks, RED4ext and Codeware, and launch the game
    once with them.
 2. Unzip this folder anywhere (Desktop, Documents...).
-3. Run FollowTheCyber.exe.
+3. Run FollowTheCyber-BetaV2.exe.
    If Windows shows "Windows protected your PC", click "More info"
    then "Run anyway".
 4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
@@ -68,9 +68,9 @@ Nothing is sent anywhere by itself.
 
 Updates
 -------
-When you get a new beta, replace FollowTheCyber.exe and run it. It updates
-the mod in the game by itself. If the game is open, restart it when the app
-asks.
+When you get a new beta, delete the old exe (starting the old one again would
+put the old mod back), then run the new one. It updates the mod in the game by
+itself and keeps your settings. Close Cyberpunk completely and launch it again.
 
 
 Uninstall
@@ -78,4 +78,4 @@ Uninstall
 Delete these from your Cyberpunk 2077 folder:
 - bin\x64\plugins\cyber_engine_tweaks\mods\FollowTheLyrics
 - archive\pc\mod\FollowTheCyber.archive
-Then delete FollowTheCyber.exe.
+Then delete FollowTheCyber-BetaV2.exe.

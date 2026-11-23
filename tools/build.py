@@ -12,12 +12,17 @@ from PyQt6.QtCore import QIODevice
 from PyQt6.QtNetwork import QLocalSocket
 from PyQt6.QtWidgets import QApplication
 
+from followthelyrics.config import settings
 from followthelyrics.ui import widgets
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(HERE, "src", "followthelyrics")
 CYBER = "--cyber" in sys.argv[1:]
-NAME = "FollowTheCyber" if CYBER else "FollowTheLyrics"
+NAME = (
+    "FollowTheCyber-" + settings.CYBER_BETA.replace(" ", "")
+    if CYBER
+    else "FollowTheLyrics"
+)
 CYBER_MOD = os.path.join(HERE, "mods", "cyberpunk")
 CYBER_FILES = (
     "bin/x64/plugins/cyber_engine_tweaks/mods/FollowTheLyrics/init.lua",
@@ -247,7 +252,7 @@ def main():
             )
             shutil.copyfile(exe, dev)
             print(f"OK : {os.path.relpath(dev, HERE)} (mode dev)")
-            pack = os.path.join(HERE, "dist", f"{NAME}-beta-{VERSION}.zip")
+            pack = os.path.join(HERE, "dist", f"{NAME}.zip")
             with zipfile.ZipFile(pack, "w", zipfile.ZIP_DEFLATED) as z:
                 z.write(exe, f"{NAME}/{EXE}")
                 z.write(

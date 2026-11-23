@@ -121,6 +121,9 @@ local SURFACE_WAIT = 0.5
 local K = {
     RUN_AHEAD = 2.4,
     CENTER_W = 1.0,
+    FRAME_RAYS = 440,
+    FACE_W = 2.5,
+    FACE_MIN = 0.6,
     RUN_CENTER = 0.32,
     AIR_FONT = 150,
     AIR_CHORUS_FONT = 170,
@@ -437,6 +440,9 @@ Mod.reserved = {}
 Mod.tagLive = 0
 Mod.erasing = {}
 Mod.wiped = 0
+Mod.moved = 0
+Mod.cast = 0
+Mod.lost = 0
 Mod.rays = 0
 Mod.tagInfo = GLYPHS and "prêt" or "lettres introuvables (glyphs.lua)"
 
@@ -693,6 +699,7 @@ local function badSurface(mat)
 end
 
 local function raycast(ax, ay, az, bx, by, bz, group)
+    Mod.cast = Mod.cast + 1
     local ok, hit, res = pcall(function()
         return Game.GetSpatialQueriesSystem():SyncRaycastByCollisionGroup(
             Vector4.new(ax, ay, az, 1),
@@ -1381,6 +1388,9 @@ local function surfaceCandidates(cam, t)
                             score = score + math.abs(v - Mod.lastV) * 2
                         end
                     end
+                    if not h.floor then
+                        score = score - math.max(0, K.FACE_MIN - toCam / dist) * K.FACE_W
+                    end
                     local rel = h.z - cam.z
                     if h.floor then
                         score = score - FLOOR_PENALTY
@@ -1494,18 +1504,22 @@ end
 
 function F.startSeg(t, i, cam, whole)
     local tries, floors = 0, 0
+    local cap = K.FRAME_RAYS * (whole and 0.35 or 0.7)
+    if Mod.ignoreOld then
+        cap = cap + K.FRAME_RAYS * 0.3
+    end
     for _, c in ipairs(surfaceCandidates(cam, t)) do
         local f
         local spare = c.h.floor and t.useFloor
         if spare then
             floors = floors + 1
-        else
+        elseif not (whole and c.h.floor) then
             tries = tries + 1
         end
-        if whole and (tries > K.PLAN_TRIES or Mod.rays <= 0) then
+        if Mod.cast > cap or whole and (tries > K.PLAN_TRIES or Mod.rays <= 0) then
             return nil
         end
-        if not (whole and spare) and (spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5)) then
+        if not (whole and c.h.floor) and (spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5)) then
             f = frameFrom(c.h, cam)
         end
         if f and not f.floor and not bigWall(cam, f, c) then
@@ -1533,12 +1547,16 @@ function F.startSeg(t, i, cam, whole)
                     seg.tag = t.tagMode
                     local w = wordMeters(t, i, letter)
                     for _, k in ipairs(n == 1 and { 0, -0.6, 0.6, -1.2, 1.2, -2 } or { 0, -0.6, 0.6 }) do
+                        if Mod.cast > cap then
+                            return nil
+                        end
                         local cx, cy, cz = along(f, f, w * k, 0)
                         local plan
-                        if wordFits(seg, cam, cx, cy, cz, w * 0.5) and whole then
+                        local fits = wordFits(seg, cam, cx, cy, cz, w * 0.5)
+                        if fits and whole then
                             plan = F.planBlock(t, i, cam, seg, cx, cy, cz)
                         end
-                        if plan or not whole and wordFits(seg, cam, cx, cy, cz, w * 0.5) then
+                        if plan or fits and not whole then
                             seg.cur.x, seg.cur.y, seg.cur.z = along(f, { x = cx, y = cy, z = cz }, -w * 0.5, 0)
                             if plan then
                                 seg.cur.x, seg.cur.y, seg.cur.z = plan.x, plan.y, plan.z
@@ -1583,15 +1601,17 @@ end
 
 local function startSegment(t, i, cam)
     if t.tagMode and Mod.rays > 0 then
+        local over = Mod.ignoreOld
         local seg = F.startSeg(t, i, cam, true)
-        if not seg and Mod.rays > 0 and (#Mod.oldLines > 0 or #Mod.reserved > 0 or #Mod.texts > 1) then
+        if not seg and not over and Mod.rays > 0 and (#Mod.oldLines > 0 or #Mod.reserved > 0 or #Mod.texts > 1) then
+            over = true
             Mod.ignoreOld = true
             local ok, res = pcall(F.startSeg, t, i, cam, true)
             Mod.ignoreOld = false
             seg = ok and res or nil
-            if seg then
-                F.wipeBlock(seg, t)
-            end
+        end
+        if seg and over then
+            F.wipeBlock(seg, t)
         end
         if seg then
             return seg
@@ -2422,14 +2442,37 @@ local function litWords(t)
     return math.floor((Mod.clock - t.born) / WORD_PACE) + 1
 end
 
+function F.lookedAway(t, i, cam)
+    local p = t.wordBoxes[i].p
+    if p.virtual then
+        return false
+    end
+    return not visibleAt(p.x, p.y, p.z, cam, 0) or hiddenFrom(cam, p.x, p.y, p.z, p.f)
+end
+
+function F.unplace(t, i)
+    for k = i, #t.wordBoxes do
+        local wb = t.wordBoxes[k]
+        if not wb.queued then
+            wb.p = nil
+            wb.retryAt = nil
+        end
+    end
+    t.seg = nil
+    Mod.moved = Mod.moved + 1
+end
+
 local function updateTags(t, cam)
     local lit = litWords(t)
     local tries = 0
     for i, wb in ipairs(t.wordBoxes) do
-        if t.gaveUp or (t.air and i >= (t.airFrom or t.air.from)) then
+        if t.air and i >= (t.airFrom or t.air.from) then
             break
         end
-        if i <= lit + K.TAG_AHEAD and not wb.p and not t.dying then
+        if wb.p and i <= lit and not wb.queued and not t.dying and F.lookedAway(t, i, cam) then
+            F.unplace(t, i)
+        end
+        if i <= lit + K.TAG_AHEAD and not wb.p and not wb.lost and not t.dying then
             if i <= lit then
                 wb.wait = wb.wait or Mod.clock
             end
@@ -2439,21 +2482,22 @@ local function updateTags(t, cam)
                 wb.retryAt = Mod.clock + K.TAG_RETRY
                 t.allowAir = late >= SURFACE_WAIT
                 if t.allowAir and F.wallsOnly(t) then
-                    t.gaveUp = true
-                    break
-                end
-                placeWord(t, i, cam)
-                if not wb.p and not t.air then
-                    F.placeOver(t, i, cam)
-                end
-                if not wb.p and not t.air and late >= K.TAG_EVICT then
-                    if F.wallsOnly(t) then
-                        t.useFloor = true
-                        placeWord(t, i, cam)
+                    wb.lost = true
+                    Mod.lost = Mod.lost + 1
+                else
+                    placeWord(t, i, cam)
+                    if not wb.p and not t.air then
+                        F.placeOver(t, i, cam)
+                    end
+                    if not wb.p and not t.air and late >= K.TAG_EVICT then
+                        if F.wallsOnly(t) then
+                            t.useFloor = true
+                            placeWord(t, i, cam)
+                        end
                     end
                 end
             end
-            if not wb.p then
+            if not wb.p and not wb.lost then
                 break
             end
         end
@@ -3837,6 +3881,8 @@ function F.writeState()
         "tags_live=" .. (Mod.tagLive or 0),
         "tags_erasing=" .. #Mod.erasing,
         "tags_wiped=" .. Mod.wiped,
+        "tags_moved=" .. Mod.moved,
+        "words_lost=" .. Mod.lost,
         "tags_queue=" .. #Mod.tagQueue,
         "line=" .. F.oneLine(t and t.text or ""),
         "glyphs=" .. F.flag(GLYPHS ~= nil),
@@ -3931,6 +3977,7 @@ registerForEvent("onUpdate", function(dt)
     Mod.clock = Mod.clock + dt
     Mod.dt = dt
     Mod.rays = K.PLAN_RAYS
+    Mod.cast = 0
     F.tick(dt)
     local okCar, car = pcall(function()
         return Game.GetMountedVehicle(Game.GetPlayer())
