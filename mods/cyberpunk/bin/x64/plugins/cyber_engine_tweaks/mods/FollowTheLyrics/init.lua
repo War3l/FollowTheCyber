@@ -228,6 +228,11 @@ local K = {
     TAG_EVICT = 0.1,
     ERASE_STEP = 0.03,
     ERASE_TIME = 0.4,
+    LINE_ROW_EM = 16,
+    LINE_SLACK = 1.12,
+    PLAN_RAYS = 70,
+    PLAN_TRIES = 6,
+    NEAR_W = 0.35,
     FLOOR_TRIES = 6,
     SKY3_CARRY = 0.8,
     SKY3_OCCLUDERS = { "Static", "Terrain", "Vehicle", "Destructible" },
@@ -432,6 +437,7 @@ Mod.reserved = {}
 Mod.tagLive = 0
 Mod.erasing = {}
 Mod.wiped = 0
+Mod.rays = 0
 Mod.tagInfo = GLYPHS and "prêt" or "lettres introuvables (glyphs.lua)"
 
 local UPPER = {
@@ -1322,7 +1328,7 @@ local function wordFits(seg, cam, cx, cy, cz, half)
     if ahead < (Mod.speed or 0) * K.RUN_AHEAD * 0.6 then
         return false
     end
-    if occupied(cx, cy, cz, half, seg) then
+    if not (seg.planned and seg.rows <= seg.planned) and occupied(cx, cy, cz, half, seg) then
         return false
     end
     local o = { x = cx, y = cy, z = cz }
@@ -1354,6 +1360,7 @@ local function surfaceCandidates(cam, t)
     local ideal = SURF_IDEAL + speed * K.RUN_AHEAD * 1.5
     local running = speed > FOLLOW_FROM
     local spots = t.tagMode and tagSpots() or {}
+    local cont = t.seg and not t.seg.virtual and t.seg.cur
     for _, h in pairs(Mod.hits) do
         if Mod.clock - h.at <= SCAN_FRESH and (t.tagMode or not h.floor) then
             local dx, dy, dz = h.x - cam.x, h.y - cam.y, h.z - cam.z
@@ -1370,7 +1377,7 @@ local function surfaceCandidates(cam, t)
                     score = score - math.abs(u - 0.5) * (K.CENTER_W + speed * 0.5)
                     if t.tagMode then
                         score = score + clearance(spots, h.x, h.y, h.z) * SPREAD_W
-                        if Mod.lastV then
+                        if Mod.lastV and not cont then
                             score = score + math.abs(v - Mod.lastV) * 2
                         end
                     end
@@ -1382,7 +1389,10 @@ local function surfaceCandidates(cam, t)
                     elseif rel > 4 then
                         score = score - (rel - 4) * 0.15
                     end
-                    if last and not last.virtual then
+                    if cont then
+                        local ex, ey, ez = h.x - cont.x, h.y - cont.y, h.z - cont.z
+                        score = score - math.sqrt(ex * ex + ey * ey + ez * ez) * K.NEAR_W
+                    elseif last and not last.virtual then
                         if samePlane(last, h) then
                             score = score - 4
                         end
@@ -1440,7 +1450,49 @@ local function bigWall(cam, f, c)
     return h.big
 end
 
-local function startSegment(t, i, cam)
+function F.planBlock(t, i, cam, seg, cx, cy, cz)
+    local letter, f = seg.letter, seg.f
+    local total, widest = 0, 0
+    for k = i, #t.words do
+        local w = wordMeters(t, k, letter)
+        widest = math.max(widest, w)
+        total = total + w + (k > i and letter * SPACE_EM or 0)
+    end
+    local cap = math.max(widest, K.LINE_ROW_EM * letter)
+    local gap = ROW_GAP * letter
+    local o = { x = cx, y = cy, z = cz }
+    for rows = 1, MAX_ROWS do
+        local rowW = math.max(widest, total / rows)
+        if rowW <= cap or rows == MAX_ROWS then
+            local top = (rows - 1) * 0.5 * gap
+            local n = math.max(3, math.min(6, math.ceil(rowW / 0.8) + 1))
+            local ok = true
+            for r = 0, rows - 1 do
+                for k = 0, n - 1 do
+                    if Mod.rays <= 0 then
+                        return nil
+                    end
+                    Mod.rays = Mod.rays - 1
+                    local x, y, z = along(f, o, -rowW * 0.5 + rowW * k / (n - 1), top - r * gap)
+                    if not visibleAt(x, y, z, cam, SCREEN_EDGE) or occupied(x, y, z, letter * 0.6, nil) or not surfaceAt(cam, x, y, z, f) then
+                        ok = false
+                        break
+                    end
+                end
+                if not ok then
+                    break
+                end
+            end
+            if ok then
+                local sx, sy, sz = along(f, o, -rowW * 0.5, top)
+                return { x = sx, y = sy, z = sz, rowW = rowW, rows = rows }
+            end
+        end
+    end
+    return nil
+end
+
+function F.startSeg(t, i, cam, whole)
     local tries, floors = 0, 0
     for _, c in ipairs(surfaceCandidates(cam, t)) do
         local f
@@ -1450,7 +1502,10 @@ local function startSegment(t, i, cam)
         else
             tries = tries + 1
         end
-        if spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5) then
+        if whole and (tries > K.PLAN_TRIES or Mod.rays <= 0) then
+            return nil
+        end
+        if not (whole and spare) and (spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5)) then
             f = frameFrom(c.h, cam)
         end
         if f and not f.floor and not bigWall(cam, f, c) then
@@ -1479,8 +1534,17 @@ local function startSegment(t, i, cam)
                     local w = wordMeters(t, i, letter)
                     for _, k in ipairs(n == 1 and { 0, -0.6, 0.6, -1.2, 1.2, -2 } or { 0, -0.6, 0.6 }) do
                         local cx, cy, cz = along(f, f, w * k, 0)
-                        if wordFits(seg, cam, cx, cy, cz, w * 0.5) then
+                        local plan
+                        if wordFits(seg, cam, cx, cy, cz, w * 0.5) and whole then
+                            plan = F.planBlock(t, i, cam, seg, cx, cy, cz)
+                        end
+                        if plan or not whole and wordFits(seg, cam, cx, cy, cz, w * 0.5) then
                             seg.cur.x, seg.cur.y, seg.cur.z = along(f, { x = cx, y = cy, z = cz }, -w * 0.5, 0)
+                            if plan then
+                                seg.cur.x, seg.cur.y, seg.cur.z = plan.x, plan.y, plan.z
+                                seg.maxRow = plan.rowW * K.LINE_SLACK
+                                seg.planned = plan.rows
+                            end
                             seg.row.x, seg.row.y, seg.row.z = seg.cur.x, seg.cur.y, seg.cur.z
                             Mod.wallInfo = string.format(
                                 "%s à %.0f m, lettres %.2f m", f.floor and "sol" or "mur", c.dist, letter
@@ -1502,6 +1566,38 @@ local function startSegment(t, i, cam)
         end
     end
     return nil
+end
+
+function F.wipeBlock(seg, t)
+    local rowW = seg.maxRow / K.LINE_SLACK
+    local n = math.max(2, math.ceil(rowW / (seg.letter * 2)))
+    for r = 0, seg.planned - 1 do
+        for k = 0, n do
+            local x, y, z = along(seg.f, seg.row, rowW * k / n, -r * ROW_GAP * seg.letter)
+            local spot = { x = x, y = y, z = z, half = seg.letter }
+            F.wipeUnder(spot, t)
+            seg.clearAt = math.max(seg.clearAt or 0, spot.clearAt or 0)
+        end
+    end
+end
+
+local function startSegment(t, i, cam)
+    if t.tagMode and Mod.rays > 0 then
+        local seg = F.startSeg(t, i, cam, true)
+        if not seg and Mod.rays > 0 and (#Mod.oldLines > 0 or #Mod.reserved > 0 or #Mod.texts > 1) then
+            Mod.ignoreOld = true
+            local ok, res = pcall(F.startSeg, t, i, cam, true)
+            Mod.ignoreOld = false
+            seg = ok and res or nil
+            if seg then
+                F.wipeBlock(seg, t)
+            end
+        end
+        if seg then
+            return seg
+        end
+    end
+    return F.startSeg(t, i, cam, false)
 end
 
 local function virtualLetter(t, d)
@@ -1601,7 +1697,7 @@ end
 local function tryOnSegment(t, i, cam, seg)
     local w = wordMeters(t, i, seg.letter)
     local gap = seg.count > 0 and seg.letter * SPACE_EM or 0
-    if seg.virtual and seg.count > 0 and seg.width + gap + w > seg.maxRow then
+    if seg.maxRow and seg.count > 0 and seg.width + gap + w > seg.maxRow then
         return nil
     end
     local cx, cy, cz = along(seg.f, seg.cur, gap + w * 0.5, 0)
@@ -2037,7 +2133,7 @@ local function queueWordTags(t, wb)
     end
     local step = math.min(TAG_STEP, TAG_WORD_TIME / math.max(1, #wb.letters))
     local cursor = -total * 0.5
-    local start = math.max(Mod.clock, p.clearAt or 0)
+    local start = math.max(Mod.clock, p.clearAt or 0, p.seg and p.seg.clearAt or 0)
     for j, l in ipairs(wb.letters) do
         local off = (cursor + l.adv * 0.5) * p.letter
         cursor = cursor + l.adv
@@ -3834,6 +3930,7 @@ end)
 registerForEvent("onUpdate", function(dt)
     Mod.clock = Mod.clock + dt
     Mod.dt = dt
+    Mod.rays = K.PLAN_RAYS
     F.tick(dt)
     local okCar, car = pcall(function()
         return Game.GetMountedVehicle(Game.GetPlayer())
