@@ -151,6 +151,7 @@ class CyberPage:
                 ("tags", "Lettres posées"),
                 ("tag_info", "Tags"),
                 ("tag_log", "Derniers tags"),
+                ("errors", "Erreurs du mod"),
             )
         ):
             name_lbl = label(i18n.tr(name), "hint")
@@ -444,6 +445,7 @@ class CyberPage:
             ("tags", tags),
             ("tag_info", st.get("tag_info", "")),
             ("tag_log", st.get("tag_log", "").replace(" ; ", "\n")),
+            ("errors", st.get("errors", "").replace(" ; ", "\n")),
         ):
             self.facts[key].setText(text if live and text else "—")
 

@@ -973,6 +973,29 @@ function F.freeRoom()
     return false
 end
 
+function F.logError(where, err)
+    local msg = where .. " : " .. tostring(err):gsub("%s+", " "):sub(1, 180)
+    Mod.errLog = Mod.errLog or {}
+    for _, e in ipairs(Mod.errLog) do
+        if e.msg == msg then
+            e.n = e.n + 1
+            return
+        end
+    end
+    table.insert(Mod.errLog, 1, { msg = msg, n = 1 })
+    if #Mod.errLog > 6 then
+        table.remove(Mod.errLog)
+    end
+end
+
+function F.errors()
+    local out = {}
+    for _, e in ipairs(Mod.errLog or {}) do
+        out[#out + 1] = e.n > 1 and (e.msg .. " (x" .. e.n .. ")") or e.msg
+    end
+    return table.concat(out, " ; ")
+end
+
 function F.logTag(text)
     Mod.tagLog = Mod.tagLog or {}
     table.insert(Mod.tagLog, 1, text)
@@ -2073,6 +2096,7 @@ local function spawn(text, chorus)
     t.ink = ok and built
     if not ok then
         Mod.status = "texte du jeu indisponible : " .. tostring(built)
+        F.logError("création", built)
         t.wordBoxes = nil
     end
     if not t.ink then
@@ -3618,6 +3642,7 @@ function F.writeState()
         "line=" .. F.oneLine(t and t.text or ""),
         "glyphs=" .. F.flag(GLYPHS ~= nil),
         "missing=" .. F.missing(),
+        "errors=" .. F.oneLine(F.errors()),
         "enabled=" .. F.flag(Mod.enabled),
         "walls=" .. F.flag(Mod.walls),
         "tags=" .. F.flag(Mod.tags),
@@ -3722,6 +3747,7 @@ registerForEvent("onUpdate", function(dt)
         local ok, err = pcall(poll)
         if not ok then
             Mod.status = "erreur : " .. tostring(err)
+            F.logError("lecture", err)
         end
     end
     local kept = {}
@@ -3740,6 +3766,7 @@ registerForEvent("onUpdate", function(dt)
         local ok, err = pcall(spawnQueued)
         if not ok then
             Mod.tagInfo = "erreur de pose : " .. tostring(err)
+            F.logError("pose", err)
             Mod.tagQueue = {}
         end
     end
@@ -3779,6 +3806,7 @@ registerForEvent("onUpdate", function(dt)
             local ok, err = pcall(updateInk, t, cam)
             if not ok then
                 Mod.status = "erreur d'affichage : " .. tostring(err)
+                F.logError("affichage", err)
                 dropInk(t)
                 t.ink = false
                 t.wordMode = false
