@@ -226,6 +226,8 @@ local K = {
     TAG_TRIES = 3,
     TAG_RETRY = 0.08,
     TAG_EVICT = 0.1,
+    ERASE_STEP = 0.03,
+    ERASE_TIME = 0.4,
     FLOOR_TRIES = 6,
     SKY3_CARRY = 0.8,
     SKY3_OCCLUDERS = { "Static", "Terrain", "Vehicle", "Destructible" },
@@ -428,6 +430,8 @@ Mod.tagQueue = {}
 Mod.oldLines = {}
 Mod.reserved = {}
 Mod.tagLive = 0
+Mod.erasing = {}
+Mod.wiped = 0
 Mod.tagInfo = GLYPHS and "prêt" or "lettres introuvables (glyphs.lua)"
 
 local UPPER = {
@@ -947,7 +951,7 @@ local function trimOldLines()
         if not tooMany and Mod.clock - first.at < TAG_LIFE then
             break
         end
-        despawnHolder(first.holder)
+        F.erase(first.holder)
         Mod.reserved[#Mod.reserved + 1] = { spots = first.spots, untilAt = Mod.clock + TAG_RESERVE }
         table.remove(Mod.oldLines, 1)
     end
@@ -960,17 +964,90 @@ local function trimOldLines()
     Mod.reserved = kept
 end
 
-function F.freeRoom()
-    if #Mod.oldLines > 0 then
-        despawnHolder(Mod.oldLines[1].holder)
-        table.remove(Mod.oldLines, 1)
-        return true
+function F.erase(holder)
+    if holder.dead or holder.erasing then
+        return
     end
-    if #Mod.reserved > 0 then
-        table.remove(Mod.reserved, 1)
-        return true
+    holder.erasing = true
+    holder.next = 1
+    holder.step = math.min(K.ERASE_STEP, K.ERASE_TIME / math.max(1, #holder.list))
+    if not holder.preload then
+        Mod.tagLive = math.max(0, Mod.tagLive - #holder.list)
+    end
+    Mod.erasing[#Mod.erasing + 1] = holder
+end
+
+function F.clearAt(holder)
+    return Mod.clock + #holder.list * (holder.step or 0)
+end
+
+function F.eraseStep()
+    local kept = {}
+    for _, holder in ipairs(Mod.erasing) do
+        holder.next = holder.next + Mod.dt / holder.step
+        while holder.next >= 1 and #holder.list > 0 do
+            holder.next = holder.next - 1
+            local id = table.remove(holder.list, 1)
+            pcall(function()
+                Game.GetStaticEntitySystem():DespawnEntity(id)
+            end)
+        end
+        if #holder.list > 0 then
+            kept[#kept + 1] = holder
+        else
+            holder.dead = true
+        end
+    end
+    Mod.erasing = kept
+end
+
+function F.overlaps(spots, p)
+    for _, q in ipairs(spots) do
+        local dx, dy, dz = q.x - p.x, q.y - p.y, q.z - p.z
+        local r = p.half + q.half
+        if dx * dx + dy * dy + dz * dz < r * r then
+            return true
+        end
     end
     return false
+end
+
+function F.wipeUnder(p, self)
+    local keep = {}
+    for _, line in ipairs(Mod.oldLines) do
+        if F.overlaps(line.spots, p) then
+            F.erase(line.holder)
+            p.clearAt = math.max(p.clearAt or 0, F.clearAt(line.holder))
+            Mod.wiped = Mod.wiped + 1
+        else
+            keep[#keep + 1] = line
+        end
+    end
+    Mod.oldLines = keep
+    keep = {}
+    for _, r in ipairs(Mod.reserved) do
+        if not F.overlaps(r.spots, p) then
+            keep[#keep + 1] = r
+        end
+    end
+    Mod.reserved = keep
+    for _, t in ipairs(Mod.texts) do
+        if t ~= self and t.dying and t.tagIds and t.wordBoxes then
+            local spots = {}
+            for _, wb in ipairs(t.wordBoxes) do
+                spots[#spots + 1] = wb.p
+            end
+            if F.overlaps(spots, p) then
+                F.erase(t.tagIds)
+                p.clearAt = math.max(p.clearAt or 0, F.clearAt(t.tagIds))
+                t.tagIds = { list = {} }
+                for _, wb in ipairs(t.wordBoxes) do
+                    wb.p = nil
+                end
+                Mod.wiped = Mod.wiped + 1
+            end
+        end
+    end
 end
 
 function F.logError(where, err)
@@ -1024,6 +1101,10 @@ local function clearTags()
     for _, line in ipairs(Mod.oldLines) do
         despawnHolder(line.holder)
     end
+    for _, holder in ipairs(Mod.erasing) do
+        despawnHolder(holder)
+    end
+    Mod.erasing = {}
     Mod.oldLines = {}
     Mod.reserved = {}
     Mod.tagQueue = {}
@@ -1166,7 +1247,7 @@ end
 
 local function tagSpots()
     local out = {}
-    for _, group in ipairs({ Mod.oldLines, Mod.reserved }) do
+    for _, group in ipairs(Mod.ignoreOld and {} or { Mod.oldLines, Mod.reserved }) do
         for _, line in ipairs(group) do
             if not line.untilAt or line.untilAt > Mod.clock then
                 for _, p in ipairs(line.spots) do
@@ -1177,6 +1258,9 @@ local function tagSpots()
     end
     for _, t in ipairs(Mod.texts) do
         local alive = t.tagMode or not (t.dying and Mod.clock - t.dying > FADE_OUT * 0.5)
+        if Mod.ignoreOld and t.dying then
+            alive = false
+        end
         if t.wordBoxes and alive then
             for _, wb in ipairs(t.wordBoxes) do
                 local p = wb.p
@@ -1923,6 +2007,22 @@ local function placeWord(t, i, cam)
     }
 end
 
+function F.placeOver(t, i, cam)
+    if #Mod.oldLines == 0 and #Mod.reserved == 0 and #Mod.texts < 2 then
+        return
+    end
+    Mod.ignoreOld = true
+    local ok, err = pcall(placeWord, t, i, cam)
+    Mod.ignoreOld = false
+    if not ok then
+        error(err, 0)
+    end
+    local p = t.wordBoxes[i].p
+    if p then
+        F.wipeUnder(p, t)
+    end
+end
+
 local function queueWordTags(t, wb)
     local p = wb.p
     local total = 0
@@ -1937,13 +2037,14 @@ local function queueWordTags(t, wb)
     end
     local step = math.min(TAG_STEP, TAG_WORD_TIME / math.max(1, #wb.letters))
     local cursor = -total * 0.5
+    local start = math.max(Mod.clock, p.clearAt or 0)
     for j, l in ipairs(wb.letters) do
         local off = (cursor + l.adv * 0.5) * p.letter
         cursor = cursor + l.adv
         if l.tag then
             local x, y, z = along(p.f, p, off, 0)
             Mod.tagQueue[#Mod.tagQueue + 1] = {
-                at = Mod.clock + (j - 1) * step,
+                at = start + (j - 1) * step,
                 path = GLYPHS.dir .. "\\" .. GLYPHS.code[l.tag] .. "_" .. p.cell .. glyphSuffix(p.virtual, t.color) .. ".ent",
                 x = x,
                 y = y,
@@ -1959,7 +2060,7 @@ local function spawnQueued()
     local system = Game.GetStaticEntitySystem()
     local done, kept = 0, {}
     for _, q in ipairs(Mod.tagQueue) do
-        if q.holder.dead then
+        if q.holder.dead or q.holder.erasing then
             q.skip = true
         elseif q.at <= Mod.clock and done < TAG_PER_FRAME then
             done = done + 1
@@ -2246,11 +2347,11 @@ local function updateTags(t, cam)
                     break
                 end
                 placeWord(t, i, cam)
+                if not wb.p and not t.air then
+                    F.placeOver(t, i, cam)
+                end
                 if not wb.p and not t.air and late >= K.TAG_EVICT then
-                    if F.freeRoom() then
-                        placeWord(t, i, cam)
-                    end
-                    if not wb.p and F.wallsOnly(t) then
+                    if F.wallsOnly(t) then
                         t.useFloor = true
                         placeWord(t, i, cam)
                     end
@@ -3638,6 +3739,8 @@ function F.writeState()
         "tag_info=" .. F.oneLine(Mod.tagInfo),
         "tag_log=" .. F.oneLine(table.concat(Mod.tagLog or {}, " ; ")),
         "tags_live=" .. (Mod.tagLive or 0),
+        "tags_erasing=" .. #Mod.erasing,
+        "tags_wiped=" .. Mod.wiped,
         "tags_queue=" .. #Mod.tagQueue,
         "line=" .. F.oneLine(t and t.text or ""),
         "glyphs=" .. F.flag(GLYPHS ~= nil),
@@ -3772,6 +3875,9 @@ registerForEvent("onUpdate", function(dt)
     end
     if #Mod.oldLines > 0 then
         trimOldLines()
+    end
+    if #Mod.erasing > 0 then
+        pcall(F.eraseStep)
     end
     if not Mod.enabled then
         return
