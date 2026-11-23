@@ -49,6 +49,8 @@ How to use it
   arc around your view), Walls (lyrics tagged on the walls and the ground
   around you), or Both (on a wall when there's one, 3D letters otherwise).
   You can also pick kinetic or karaoke style, colors, size, glow and font.
+- Japanese and Chinese lyrics always show as 3D letters, even in Walls mode
+  (the wall letters only exist for the Latin alphabet for now).
 - "Check that it works" shows a test line in front of you, no music needed.
 - The same settings are also in the Cyber Engine Tweaks overlay, in the
   "FollowTheLyrics" window (that window is only in French for now).

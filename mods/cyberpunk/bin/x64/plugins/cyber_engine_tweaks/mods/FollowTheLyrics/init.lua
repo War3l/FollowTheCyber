@@ -13,6 +13,7 @@ local CHORUS_FONT = 104
 local FONTS = {
     { name = "Rajdhani", path = "base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily", style = "Bold" },
     { name = "Orbitron", path = "base\\gameplay\\gui\\fonts\\orbitron\\orbitron.inkfontfamily", style = "Bold" },
+    wide = { name = "Mgen+", path = "base\\gameplay\\gui\\fonts\\foreign\\japanese\\mgenplus\\mgenplus.inkfontfamily", style = "Bold" },
 }
 
 local GLOW = {}
@@ -118,7 +119,7 @@ local SURFACE_WAIT = 0.5
 
 
 local K = {
-    RUN_AHEAD = 1.8,
+    RUN_AHEAD = 2.4,
     CENTER_W = 1.0,
     RUN_CENTER = 0.32,
     AIR_FONT = 150,
@@ -462,6 +463,24 @@ local function utf8chars(s)
     return out
 end
 
+function F.wide(text)
+    for b1, b2, b3 in string.gmatch(text, "([\224-\244])([\128-\191])([\128-\191])") do
+        local c1 = string.byte(b1)
+        if c1 >= 240 then
+            return true
+        end
+        local cp = (c1 - 224) * 4096 + (string.byte(b2) - 128) * 64 + (string.byte(b3) - 128)
+        if cp >= 0x2E80 and cp <= 0xD7AF or cp >= 0xF900 and cp <= 0xFAFF or cp >= 0xFF00 and cp <= 0xFFEF then
+            return true
+        end
+    end
+    return false
+end
+
+function F.wallsOnly(t)
+    return Mod.show == "walls" and not (t and t.wide)
+end
+
 local function tagLetter(ch)
     if GLYPHS and GLYPHS.adv[ch] then
         return ch, GLYPHS.adv[ch]
@@ -575,6 +594,16 @@ local function shift(o, dx, dy, dz, k)
 end
 
 local function carry(dx, dy, dz)
+    if dz ~= 0 then
+        for _, t in ipairs(Mod.texts) do
+            if t.air and t.air.world3d then
+                shift(t.air, 0, 0, dz, 1)
+                for _, old in ipairs(t.oldAirs or {}) do
+                    shift(old, 0, 0, dz, 1)
+                end
+            end
+        end
+    end
     local s = Mod.speed or 0
     local k = clamp((s - FOLLOW_FROM) / (FOLLOW_FULL - FOLLOW_FROM), 0, 1)
     if k <= 0 then
@@ -586,9 +615,9 @@ local function carry(dx, dy, dz)
         elseif t.air then
             if t.air.world3d then
                 if Mod.inCar then
-                    shift(t.air, dx, dy, dz, K.SKY3_CARRY)
+                    shift(t.air, dx, dy, 0, K.SKY3_CARRY)
                     for _, old in ipairs(t.oldAirs or {}) do
-                        shift(old, dx, dy, dz, K.SKY3_CARRY)
+                        shift(old, dx, dy, 0, K.SKY3_CARRY)
                     end
                 end
             elseif not t.air.fake then
@@ -793,7 +822,7 @@ local function fontSizeOf(t)
 end
 
 local function makeText(content, size)
-    local font = FONTS[Mod.font] or FONTS[1]
+    local font = F.wide(content) and FONTS.wide or FONTS[Mod.font] or FONTS[1]
     local w = inkText.new()
     w:SetAnchor(inkEAnchor.Centered)
     w:SetAnchorPoint(vec2(0.5, 0.5))
@@ -1755,7 +1784,7 @@ local function placeAir(cam, air)
 end
 
 local function startAir(t, i, cam)
-    if Mod.show == "walls" then
+    if F.wallsOnly(t) then
         return false
     end
     local words = {}
@@ -1822,7 +1851,7 @@ local function placeWord(t, i, cam)
             Mod.lastLine = "wall"
         end
         if not seg and t.tagMode then
-            if t.allowAir and Mod.show ~= "walls" then
+            if t.allowAir and not F.wallsOnly(t) then
                 startAir(t, i, cam)
             end
             return
@@ -2031,7 +2060,8 @@ local function spawn(text, chorus)
     }
     local builder = buildWordInk
     t.wordMode = true
-    if Mod.walls and Mod.tags and GLYPHS then
+    t.wide = F.wide(text)
+    if Mod.walls and Mod.tags and GLYPHS and not t.wide then
         builder = buildWordTags
     elseif Mod.openMode == "sky" then
         builder = F.skyOnly
@@ -2049,7 +2079,7 @@ local function spawn(text, chorus)
         t.wordMode = false
     end
     if t.tagMode then
-        t.airFirst = Mod.show ~= "walls" and (t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR))
+        t.airFirst = not F.wallsOnly(t) and (t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR))
     end
     Mod.renderer = t.tagMode and "lettres posées dans le monde" or (t.ink and "textes du jeu" or "rien (erreur)")
     table.insert(Mod.texts, t)
@@ -2187,7 +2217,7 @@ local function updateTags(t, cam)
                 tries = tries + 1
                 wb.retryAt = Mod.clock + K.TAG_RETRY
                 t.allowAir = late >= SURFACE_WAIT
-                if t.allowAir and Mod.show == "walls" then
+                if t.allowAir and F.wallsOnly(t) then
                     t.gaveUp = true
                     break
                 end
@@ -2196,7 +2226,7 @@ local function updateTags(t, cam)
                     if F.freeRoom() then
                         placeWord(t, i, cam)
                     end
-                    if not wb.p and Mod.show == "walls" then
+                    if not wb.p and F.wallsOnly(t) then
                         t.useFloor = true
                         placeWord(t, i, cam)
                     end
@@ -2779,7 +2809,7 @@ function F.skyMeasure(air)
             l.px = px
         else
             all = false
-            local em = l.ch:match("[iIl1!'.,:;|]") and 0.26 or (l.ch:match("[mwMW]") and 0.7 or 0.48)
+            local em = F.wide(l.ch) and 1 or l.ch:match("[iIl1!'.,:;|]") and 0.26 or (l.ch:match("[mwMW]") and 0.7 or 0.48)
             l.px = fs * em
         end
     end
