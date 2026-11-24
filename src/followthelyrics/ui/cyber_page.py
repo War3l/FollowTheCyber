@@ -75,10 +75,18 @@ CHOICE_ROWS: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
         None,
     ),
 )
-SLIDER_ROWS = (
-    ("size", "Taille", 100, "{:.2f}"),
-    ("glow", "Glow", 1000, "{:.2f}"),
-    ("pos", "Correction position", 100, "{:.2f}"),
+SLIDER_ROWS: tuple[tuple[str, str, int, str, str | None], ...] = (
+    ("size", "Taille", 100, "{:.2f}", None),
+    (
+        "dist",
+        "Distance du texte 3D",
+        1,
+        "{:.0f} m",
+        "À quelle distance de toi le texte 3D apparaît. Quand tu bouges, il "
+        "se met plus loin tout seul pour te laisser le temps de lire.",
+    ),
+    ("glow", "Glow", 1000, "{:.2f}", None),
+    ("pos", "Correction position", 100, "{:.2f}", None),
 )
 TESTS = (
     ("test_line", "Tester une ligne"),
@@ -186,7 +194,7 @@ class CyberPage:
             seg.changed.connect(lambda v, k=key: self.on_change(k, v))
             c.add_row(i18n.tr(name), seg, i18n.tr(hint) if hint else None)
             self.choices[key] = seg
-        for key, name, mult, fmt in SLIDER_ROWS:
+        for key, name, mult, fmt, hint in SLIDER_ROWS:
             if key in DEV_ONLY and not self.link.dev:
                 continue
             lo, hi = cyber_mod.NUMBERS[key]
@@ -212,7 +220,11 @@ class CyberPage:
                     else self.on_change(k, v / m)
                 )
             )
-            c.add_row(i18n.tr(name), self.hbox(s, value, stretch=False))
+            c.add_row(
+                i18n.tr(name),
+                self.hbox(s, value, stretch=False),
+                i18n.tr(hint) if hint else None,
+            )
             self.sliders[key] = (s, value, mult, fmt)
         if self.link.dev:
             for key, name, hint in FLIP_ROWS:

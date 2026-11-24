@@ -1348,6 +1348,19 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Tamaño",
         "大小",
     ),
+    "Distance du texte 3D": (
+        "3D text distance",
+        "Distancia del texto 3D",
+        "3D 文字距离",
+    ),
+    "À quelle distance de toi le texte 3D apparaît. Quand tu bouges, il "
+    "se met plus loin tout seul pour te laisser le temps de lire.": (
+        "How far from you the 3D text shows up. When you move, it goes "
+        "further away by itself so you have time to read it.",
+        "A qué distancia de ti aparece el texto 3D. Cuando te mueves, se "
+        "aleja solo para que te dé tiempo a leerlo.",
+        "3D 文字出现在离你多远的地方。移动时，它会自动变得更远，让你有时间阅读。",
+    ),
     "Correction position": (
         "Position fix",
         "Corrección de posición",

@@ -45,8 +45,16 @@ def make_link(tmp_path, cfg=None):
 
 def test_clean_keeps_valid_values_and_bounds_numbers():
     values = cyber_mod.clean(
-        {"show": "walls", "size": 9, "glow": "x", "walls": "yes", "font": "?"}
+        {
+            "show": "walls",
+            "size": 9,
+            "dist": 2,
+            "glow": "x",
+            "walls": "yes",
+            "font": "?",
+        }
     )
+    assert values["dist"] == 5.0
     assert values["show"] == "walls"
     assert values["size"] == 2.5
     assert values["glow"] == cyber_mod.DEFAULTS["glow"]
@@ -75,6 +83,7 @@ def test_control_rows_end_with_a_marker():
     assert keys["walls"] == "1"
     assert keys["open"] == "sky"
     assert keys["size"] == "1.30"
+    assert keys["dist"] == "9.0"
     assert keys["radio"] == "1"
 
 
@@ -124,12 +133,13 @@ def test_link_resends_when_the_mod_has_older_settings(tmp_path):
 def test_settings_changed_in_game_come_back_to_the_app(tmp_path):
     link, mod, cfg, clock, _saves = make_link(tmp_path)
     link.poll()
-    rows = [f"rev={link.rev}", "show=walls", "size=1.70", "open=fake"]
-    write_state(mod, [*rows, "style=karaoke"])
+    rows = [f"rev={link.rev}", "show=walls", "size=1.70", "dist=14.0"]
+    write_state(mod, [*rows, "open=fake", "style=karaoke"])
     clock.now += 5
     link.poll()
     assert cfg["cyber_mod"]["show"] == "walls"
     assert cfg["cyber_mod"]["size"] == 1.7
+    assert cfg["cyber_mod"]["dist"] == 14.0
     assert cfg["cyber_mod"]["open"] == "sky"
     assert cfg["cyber_mod"]["style"] == "karaoke"
     keys, _ = read_control(mod)

@@ -20,6 +20,7 @@ CHOICES = {
 }
 NUMBERS = {
     "size": (0.4, 2.5),
+    "dist": (5.0, 25.0),
     "glow": (0.0, 0.35),
     "pos": (0.25, 2.5),
 }
@@ -36,6 +37,7 @@ DEFAULTS = {
     "color": "sky",
     "font": "rajdhani",
     "size": 1.0,
+    "dist": 9.0,
     "glow": 0.1,
     "pos": 1.0,
 }
@@ -109,6 +111,7 @@ def control_rows(values, rev, cmd="", dev_mode=False):
     rows.extend(f"{key}={'1' if v[key] else '0'}" for key in TOGGLES)
     rows.extend(f"{key}={v[key]}" for key in CHOICES)
     rows.append(f"size={v['size']:.2f}")
+    rows.append(f"dist={v['dist']:.1f}")
     rows.append(f"glow={v['glow']:.3f}")
     rows.append(f"pos={v['pos']:.2f}")
     rows.append("end")

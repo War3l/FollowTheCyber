@@ -1,4 +1,4 @@
-FollowTheCyber - private beta V2
+FollowTheCyber - private beta V3
 ================================
 
 FollowTheCyber shows the lyrics of the song you are playing right inside
@@ -25,7 +25,7 @@ Install
 1. Install Cyber Engine Tweaks, RED4ext and Codeware, and launch the game
    once with them.
 2. Unzip this folder anywhere (Desktop, Documents...).
-3. Run FollowTheCyber-BetaV2.exe.
+3. Run FollowTheCyber-BetaV3.exe.
    If Windows shows "Windows protected your PC", click "More info"
    then "Run anyway".
 4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
@@ -48,7 +48,8 @@ How to use it
   game. "Show" picks how the lyrics appear: 3D letters (raised letters in an
   arc around your view), Walls (lyrics tagged on the walls and the ground
   around you), or Both (on a wall when there's one, 3D letters otherwise).
-  You can also pick kinetic or karaoke style, colors, size, glow and font.
+  You can also pick kinetic or karaoke style, colors, size, distance,
+  glow and font.
 - Japanese and Chinese lyrics always show as 3D letters, even in Walls mode
   (the wall letters only exist for the Latin alphabet for now).
 - "Check that it works" shows a test line in front of you, no music needed.
@@ -78,4 +79,4 @@ Uninstall
 Delete these from your Cyberpunk 2077 folder:
 - bin\x64\plugins\cyber_engine_tweaks\mods\FollowTheLyrics
 - archive\pc\mod\FollowTheCyber.archive
-Then delete FollowTheCyber-BetaV2.exe.
+Then delete FollowTheCyber-BetaV3.exe.

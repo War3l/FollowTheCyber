@@ -220,7 +220,23 @@ local K = {
     STATE_EVERY = 0.5,
     RADIO_EVERY = 1.0,
     SKY3_D = 9,
+    SKY3_D_MIN = 5,
+    SKY3_D_MAX = 25,
     SKY3_WORD_SEC = 0.4,
+    SKY3_WORD_MIN = 0.2,
+    SKY3_WORD_MAX = 1,
+    SKY3_SECS_MAX = 8,
+    SKY3_PACE_DROP = 0.8,
+    SKY3_PACE_FOOT = 8,
+    SKY3_GOOD = 0.7,
+    SKY3_TRIES = 4,
+    SKY3_BACK_OFF = 0.93,
+    SKY3_STEP = 0.8,
+    SKY3_RAYS = 320,
+    SKY3_RAYS_MIN = 120,
+    SKY3_RETRY = 0.5,
+    SKY3_PASS = 1.5,
+    SKY3_PASS_SEC = 0.6,
     SKY3_LINGER = 0.8,
     SKY3_AHEAD = 1.5,
     SKY3_FAR = 34,
@@ -253,6 +269,12 @@ local K = {
     SKY3_ONE_ROW = 1.4,
     SKY3_MIN_K = 0.55,
     SKY3_SPOTS = { { -16, 8 }, { 15, -5 }, { 16, 8 }, { -15, -5 }, { 0, 11 } },
+    SKY3_MORE = {
+        { -16, 14 }, { 16, 14 }, { 0, 16 }, { -24, 4 }, { 24, 4 }, { 0, -8 },
+        { 0, 10, 0.55, true }, { 0, 4, 0.55, true }, { -14, 6, 0.55 }, { 14, 6, 0.55 },
+        { 0, 12, 0.55 }, { 0, 3, 0.4, true }, { 0, 2, 0.4 },
+    },
+    SKY3_NARROW_ROWS = 4,
     SKY3_CHORUS = 1.3,
     SKY3_FLOOR = 0.35,
     SKY3_DEPTH = 0.28,
@@ -314,6 +336,7 @@ local SPOTS = {
 local Mod = {
     enabled = true,
     size = 1.0,
+    dist = K.SKY3_D,
     glow = 0.1,
     posScale = 1.0,
     walls = true,
@@ -598,10 +621,21 @@ local function trackMotion(dt)
         end
         Mod.hits = {}
         Mod.speed = 0
+        Mod.pace = 0
         return 0, 0, 0
     end
     local v = math.sqrt(dx * dx + dy * dy) / dt
     Mod.speed = (Mod.speed or 0) + (v - (Mod.speed or 0)) * math.min(1, dt * 4)
+    Mod.pace = math.max(Mod.speed, (Mod.pace or 0) - dt * K.SKY3_PACE_DROP)
+    if Mod.paceCar ~= Mod.inCar then
+        Mod.paceCar = Mod.inCar
+        Mod.pace = Mod.speed
+    end
+    if v > 0.5 then
+        local k = math.min(1, dt * 4)
+        Mod.hx = (Mod.hx or 0) + (dx / dt / v - (Mod.hx or 0)) * k
+        Mod.hy = (Mod.hy or 0) + (dy / dt / v - (Mod.hy or 0)) * k
+    end
     return dx, dy, dz
 end
 
@@ -2410,6 +2444,14 @@ local function poll()
     end
     local t = current()
     if t then
+        if sung > t.sung and t.sung >= 1 and t.sungAt then
+            local sec = (Mod.clock - t.sungAt) / (sung - t.sung)
+            local old = Mod.wordSec or K.SKY3_WORD_SEC
+            Mod.wordSec = clamp(old + (sec - old) * 0.2, K.SKY3_WORD_MIN, K.SKY3_WORD_MAX)
+        end
+        if sung ~= t.sung then
+            t.sungAt = Mod.clock
+        end
         t.sung = sung
     end
 end
@@ -2987,24 +3029,48 @@ function F.skyClear(cam, x, y, z, groups)
         if not Mod.badGroups[group] then
             local r = raycast(ax, ay, az, x, y, z, group)
             if r and not F.seeThrough(r.mat) then
-                return false
+                local ex, ey = r.x - cam.x, r.y - cam.y
+                return false, math.sqrt(ex * ex + ey * ey)
             end
         end
     end
     return true
 end
 
+function F.skyGround(cam, x, y, z)
+    local g = raycast(x, y, cam.z + 2, x, y, cam.z - 15)
+    if g and g.z > cam.z then
+        g = raycast(x, y, math.max(z, cam.z) + 0.2, x, y, cam.z - 15) or g
+    end
+    return g and g.z or (cam.z - EYE)
+end
+
+function F.skyYaw(cam, spot)
+    local fast = clamp((Mod.speed or 0) / K.SKY3_FAST, 0, 1)
+    local yaw = math.rad(spot[1] * (1 - K.SKY3_NARROW_YAW * fast))
+    if spot[4] then
+        local hx, hy = Mod.hx or 0, Mod.hy or 0
+        local ahead, side = hx * cam.fx + hy * cam.fy, hx * cam.rx + hy * cam.ry
+        if (Mod.speed or 0) < 0.7 or ahead < 0.7 then
+            return nil
+        end
+        yaw = clamp(math.atan(side / ahead), -0.42, 0.42)
+    end
+    return yaw, math.rad(spot[2] * (1 - K.SKY3_NARROW_ELEV * fast))
+end
+
 function F.skySpot(cam, air, spot, d)
     local grow = air.chorus and K.SKY3_CHORUS or 1
     local h = d * math.tan(math.rad(K.SKY3_ANGLE)) * Mod.size * grow
-    local maxW = d * math.rad(K.SKY3_ROW_DEG) * math.min(grow, 1.15)
+    local maxW = d * math.rad(K.SKY3_ROW_DEG) * math.min(grow, 1.15) * (spot[3] or 1)
     local full = F.skyWidth(air, h, math.huge)
-    local rows = full <= maxW * K.SKY3_ONE_ROW and 1 or K.SKY3_ROWS
+    local rows = full <= maxW * K.SKY3_ONE_ROW and 1 or (spot[3] and K.SKY3_NARROW_ROWS or K.SKY3_ROWS)
     h = h * clamp(maxW * rows / math.max(full, 0.01), K.SKY3_MIN_K, 1)
     local width, nrows = F.skyWidth(air, h, maxW)
-    local fast = clamp((Mod.speed or 0) / K.SKY3_FAST, 0, 1)
-    local yaw = math.rad(spot[1] * (1 - K.SKY3_NARROW_YAW * fast))
-    local elev = math.rad(spot[2] * (1 - K.SKY3_NARROW_ELEV * fast))
+    local yaw, elev = F.skyYaw(cam, spot)
+    if not yaw then
+        return nil
+    end
     local cy, sy = math.cos(yaw), math.sin(yaw)
     local dx, dy = cam.fx * cy + cam.rx * sy, cam.fy * cy + cam.ry * sy
     local p = { d = d, h = h, maxW = maxW, x = cam.x + dx * d, y = cam.y + dy * d }
@@ -3012,43 +3078,74 @@ function F.skySpot(cam, air, spot, d)
     p.nx, p.ny = -dx, -dy
     local drop = (nrows - 1) * ROW_GAP * h
     p.z = cam.z + d * math.tan(elev) + drop * 0.5
-    local g = raycast(p.x, p.y, cam.z + 2, p.x, p.y, cam.z - 15)
-    local ground = g and g.z or (cam.z - EYE)
+    local ground = F.skyGround(cam, p.x, p.y, p.z)
     p.z = math.max(p.z, ground + K.SKY3_FLOOR + drop + h * 0.5)
     p.ok = true
-    for _, s in ipairs({ -width * 0.5, 0, width * 0.5 }) do
+    for _, s in ipairs({ 0, -width * 0.5, width * 0.5 }) do
         local a = s / d
         local x = p.x + p.tx * d * math.sin(a) + p.nx * d * (1 - math.cos(a))
         local y = p.y + p.ty * d * math.sin(a) + p.ny * d * (1 - math.cos(a))
         for _, z in ipairs({ p.z + h * 0.5, p.z - drop - h * 0.5 }) do
-            if p.ok and not (visibleAt(x, y, z, cam, 0.02) and F.skyClear(cam, x, y, z)) then
-                p.ok = false
+            if p.ok and not visibleAt(x, y, z, cam, 0.02) then
+                p.ok, p.off = false, true
+            elseif p.ok then
+                p.ok, p.wall = F.skyClear(cam, x, y, z)
             end
         end
     end
     return p
 end
 
+function F.skyReach(air, cam, spot, d, near, best)
+    local first
+    for _ = 1, K.SKY3_TRIES do
+        local p = F.skySpot(cam, air, spot, d)
+        first = first or p
+        if not p or p.ok then
+            return p
+        end
+        local nd = math.max(near, math.min(d * K.SKY3_STEP, p.wall and p.wall * K.SKY3_BACK_OFF or d))
+        if nd >= d or best and nd <= best.d then
+            return first
+        end
+        d = nd
+    end
+    return first
+end
+
 function F.skyPlace(cam, air)
     F.skyMeasure(air)
     local near = Mod.inCar and K.SKY3_CAR_NEAR or K.SKY3_NEAR
-    local rel = (Mod.speed or 0) * (Mod.inCar and (1 - K.SKY3_CARRY) or 1)
-    local secs = clamp(#air.words * K.SKY3_WORD_SEC + K.SKY3_LINGER, 1.5, 6)
-    local d0 = clamp(K.SKY3_D + rel * secs * K.SKY3_AHEAD, near, K.SKY3_FAR)
-    local spots = K.SKY3_SPOTS
-    Mod.skySpot = (Mod.skySpot or 0) % #spots + 1
-    local pick
-    for tries = 0, #spots - 1 do
-        local spot = spots[(Mod.skySpot + tries - 1) % #spots + 1]
-        for _, k in ipairs({ 1, 0.8, 0.62, 0.48, 0.36, 0 }) do
-            if not (pick and pick.ok) then
-                local p = F.skySpot(cam, air, spot, math.max(near, d0 * k))
-                if not pick or p.ok then
-                    pick = p
-                end
+    local rel = math.max(Mod.speed or 0, Mod.pace or 0)
+    rel = Mod.inCar and rel * (1 - K.SKY3_CARRY) or math.min(rel, K.SKY3_PACE_FOOT)
+    local secs = clamp(#air.words * (Mod.wordSec or K.SKY3_WORD_SEC) + K.SKY3_LINGER, 1.5, K.SKY3_SECS_MAX)
+    local d0 = clamp(Mod.dist + rel * secs * K.SKY3_AHEAD, near, K.SKY3_FAR + math.max(0, Mod.dist - K.SKY3_D))
+    local good = math.min(d0, math.max(d0 * K.SKY3_GOOD, K.SKY3_NEAR + rel * secs))
+    local spots = {}
+    Mod.skySpot = (Mod.skySpot or 0) % #K.SKY3_SPOTS + 1
+    for n = 0, #K.SKY3_SPOTS - 1 do
+        spots[#spots + 1] = K.SKY3_SPOTS[(Mod.skySpot + n - 1) % #K.SKY3_SPOTS + 1]
+    end
+    for _, spot in ipairs(K.SKY3_MORE) do
+        spots[#spots + 1] = spot
+    end
+    local stop = Mod.cast + clamp(K.FRAME_RAYS + K.SKY3_RAYS_MIN - Mod.cast, K.SKY3_RAYS_MIN, K.SKY3_RAYS)
+    local pick, spare
+    for _, spot in ipairs(spots) do
+        if pick and pick.d >= good or Mod.cast > stop then
+            break
+        end
+        local p = F.skyReach(air, cam, spot, d0, near, pick)
+        if p and p.ok then
+            if not pick or p.d > pick.d then
+                pick = p
             end
+        else
+            spare = spare or p
         end
     end
+    pick = pick or spare
+    air.blocked = not pick.ok
     air.x, air.y, air.z, air.h, air.maxW = pick.x, pick.y, pick.z, pick.h, pick.maxW
     air.tx, air.ty, air.nx, air.ny = pick.tx, pick.ty, pick.nx, pick.ny
     air.radius = pick.d
@@ -3275,6 +3372,20 @@ function F.skySeen(air, cam)
     return u ~= nil and u > -0.08 and u < 1.08 and v > -0.12 and v < 1.12
 end
 
+function F.skyPassing(air, cam)
+    local speed = Mod.speed or 0
+    if Mod.inCar or speed < 0.7 then
+        return false
+    end
+    local x, y = air.x, air.y
+    local wl = air.laid and air.wordsL[clamp(litWords(air) + 1, 1, #air.wordsL)]
+    if wl then
+        x, y = F.skyPoint(air, wl.s, wl.row, 0)
+    end
+    local ahead = (x - cam.x) * (Mod.hx or 0) + (y - cam.y) * (Mod.hy or 0)
+    return ahead < K.SKY3_PASS + speed * K.SKY3_PASS_SEC
+end
+
 function F.skyUpdate(t, cam)
     local air = t.air
     for _, old in ipairs(t.oldAirs or {}) do
@@ -3285,7 +3396,8 @@ function F.skyUpdate(t, cam)
     end
     local lit = litWords(air)
     local remaining = not t.dying and lit < #air.words
-    if remaining and not F.skySeen(air, cam) and Mod.clock - (air.arrived or air.born) > K.SKY3_REPLACE then
+    local age = Mod.clock - (air.arrived or air.born)
+    if remaining and (air.blocked and age > K.SKY3_RETRY or age > K.SKY3_REPLACE and (not F.skySeen(air, cam) or F.skyPassing(air, cam))) then
         if lit >= 1 then
             t.oldAirs = t.oldAirs or {}
             if #t.oldAirs >= 4 then
@@ -3742,6 +3854,7 @@ function F.readControl()
         end
     end
     Mod.size = F.number(c.size, 0.4, 2.5, Mod.size)
+    Mod.dist = F.number(c.dist, K.SKY3_D_MIN, K.SKY3_D_MAX, Mod.dist)
     Mod.glow = F.number(c.glow, 0, 0.35, Mod.glow)
     Mod.posScale = F.number(c.pos, 0.25, 2.5, Mod.posScale)
     if c.rotflip then
@@ -3897,6 +4010,7 @@ function F.writeState()
         "color=" .. ({ "white", "album", "sky" })[Mod.colorMode],
         "font=" .. (FONTS[Mod.font] or FONTS[1]).name:lower(),
         "size=" .. string.format("%.2f", Mod.size),
+        "dist=" .. string.format("%.1f", Mod.dist),
         "glow=" .. string.format("%.3f", Mod.glow),
         "pos=" .. string.format("%.2f", Mod.posScale),
         "rotflip=" .. F.flag(Mod.rotFlip),
@@ -4121,6 +4235,7 @@ registerForEvent("onDraw", function()
                 ImGui.Text("Radio : " .. tostring(Mod.radioInfo))
             end
             Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
+            Mod.dist = ImGui.SliderFloat("Distance du texte 3D (m)", Mod.dist, K.SKY3_D_MIN, K.SKY3_D_MAX)
             Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
             if Mod.dev then
                 Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
