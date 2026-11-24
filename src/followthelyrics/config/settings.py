@@ -17,7 +17,7 @@ CYBER = FROZEN and os.path.basename(sys.executable).lower().startswith(
     "followthecyber"
 )
 CYBER_DEV = not FROZEN or "dev" in os.path.basename(sys.executable).lower()
-CYBER_BETA = "Beta V3"
+CYBER_BETA = "Beta V4"
 CYBER_NAME = f"FollowTheCyber {CYBER_BETA}"
 SHOWN_NAME = CYBER_NAME if CYBER else APP_NAME
 

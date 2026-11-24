@@ -96,6 +96,7 @@ class Overlay(QWidget):
         self.alpha = 0.0
         self.user_hidden = False
         self.in_game = False
+        self.tucked = False
         self.toast_text = ""
         self.toast_until = -99.0
         self.lyrics_gate = True
@@ -214,6 +215,17 @@ class Overlay(QWidget):
         if self._fg_hook is not None:
             self._fg_hook.close()
             self._fg_hook = None
+
+    def tuck(self, away):
+        if away == self.tucked or (away and not self.isVisible()):
+            return
+        self.tucked = away
+        if away:
+            self.hide()
+        else:
+            self.show()
+            self.harden_window()
+            self.keep_on_top()
 
     def harden_window(self):
         self.windowing.prepare_overlay(int(self.winId()))
@@ -906,7 +918,9 @@ class Overlay(QWidget):
         self.was_animating = animating
         self.force_paint = False
         self.last_region = region
-        idle = not animating and self.alpha < 0.003 and target == 0.0
+        gone = self.alpha < 0.003 and target == 0.0
+        self.tuck(gone and self.in_game)
+        idle = gone and (self.tucked or not animating)
         interval = IDLE_INTERVAL_MS if idle else ACTIVE_INTERVAL_MS
         if self.timer.isActive() and self.timer.interval() != interval:
             self.timer.setInterval(interval)

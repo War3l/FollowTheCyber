@@ -121,7 +121,7 @@ local SURFACE_WAIT = 0.5
 local K = {
     RUN_AHEAD = 2.4,
     CENTER_W = 1.0,
-    FRAME_RAYS = 440,
+    FRAME_RAYS = 200,
     FACE_W = 2.5,
     FACE_MIN = 0.6,
     RUN_CENTER = 0.32,
@@ -233,8 +233,20 @@ local K = {
     SKY3_BACK_OFF = 0.93,
     SKY3_STEP = 0.8,
     SKY3_RAYS = 320,
-    SKY3_RAYS_MIN = 120,
     SKY3_RETRY = 0.5,
+    SKY3_SLICE = 40,
+    SKY3_LEAD = 1,
+    SKY3_MEASURE = 1.5,
+    SKY3_NEARBY = 3.5,
+    SKY3_TOL = 0.4,
+    SKY3_SOFT = 1.5,
+    SKY3_OCC_WORDS = 2,
+    SCAN_RATE = 600,
+    SCAN_IDLE = 150,
+    SCAN_REST = 6,
+    HUD_EVERY = 0.5,
+    PERF_EVERY = 5,
+    PERF_SLOW = 1.8,
     SKY3_PASS = 1.5,
     SKY3_PASS_SEC = 0.6,
     SKY3_LINGER = 0.8,
@@ -242,7 +254,7 @@ local K = {
     SKY3_FAR = 34,
     SKY3_CAR_NEAR = 8,
     TAG_AHEAD = 2,
-    TAG_TRIES = 3,
+    TAG_TRIES = 1,
     TAG_RETRY = 0.08,
     TAG_EVICT = 0.1,
     ERASE_STEP = 0.03,
@@ -285,9 +297,8 @@ local K = {
     SKY3_STAGGER = 0.035,
     SKY3_HAZE_FROM = 30,
     SKY3_HAZE_TO = 80,
-    SKY3_OCC_EVERY = 0.15,
+    SKY3_OCC_EVERY = 0.2,
     SKY3_MAX_SCALE = 14,
-    SKY3_EXACT = 7,
     SKY3_CLOSE = 0.4,
     SKY3_REPLACE = 1.0,
     SKY3_KEYS = {
@@ -374,7 +385,7 @@ local Mod = {
 
 local TAG_STEP = 0.05
 local TAG_WORD_TIME = 0.2
-local TAG_PER_FRAME = 10
+local TAG_PER_FRAME = 4
 local TAG_KEEP_LINES = 5
 local TAG_LIFE = 45
 local TAG_MAX_LIVE = 320
@@ -467,6 +478,11 @@ Mod.moved = 0
 Mod.cast = 0
 Mod.lost = 0
 Mod.rays = 0
+Mod.em = {}
+Mod.scanDue = 0
+Mod.occLeft = 0
+Mod.perfNow = {}
+Mod.perfTop = { ms = 0, frame = 0, rays = 0 }
 Mod.tagInfo = GLYPHS and "prêt" or "lettres introuvables (glyphs.lua)"
 
 local UPPER = {
@@ -647,6 +663,10 @@ local function carry(dx, dy, dz)
     if dz ~= 0 then
         for _, t in ipairs(Mod.texts) do
             if t.air and t.air.world3d then
+                local s = t.air.search and t.air.search.pick
+                if s then
+                    shift(s, 0, 0, dz, 1)
+                end
                 shift(t.air, 0, 0, dz, 1)
                 for _, old in ipairs(t.oldAirs or {}) do
                     shift(old, 0, 0, dz, 1)
@@ -690,11 +710,12 @@ local function carry(dx, dy, dz)
     end
 end
 
+function F.projectRaw(x, y, z)
+    return (Mod.camSys or Game.GetCameraSystem()):ProjectPoint(Vector4.new(x, y, z, 1))
+end
+
 local function projectPoint(x, y, z)
-    local p
-    local ok = pcall(function()
-        p = Game.GetCameraSystem():ProjectPoint(Vector4.new(x, y, z, 1))
-    end)
+    local ok, p = pcall(F.projectRaw, x, y, z)
     if not ok or not p then
         return nil
     end
@@ -732,17 +753,23 @@ local function badSurface(mat)
     return false
 end
 
+function F.rayRaw(ax, ay, az, bx, by, bz, group)
+    return (Mod.raySys or Game.GetSpatialQueriesSystem()):SyncRaycastByCollisionGroup(
+        Vector4.new(ax, ay, az, 1),
+        Vector4.new(bx, by, bz, 1),
+        group or "Static",
+        false,
+        false
+    )
+end
+
+function F.matName(res)
+    return Game.NameToString(res.material)
+end
+
 local function raycast(ax, ay, az, bx, by, bz, group)
     Mod.cast = Mod.cast + 1
-    local ok, hit, res = pcall(function()
-        return Game.GetSpatialQueriesSystem():SyncRaycastByCollisionGroup(
-            Vector4.new(ax, ay, az, 1),
-            Vector4.new(bx, by, bz, 1),
-            group or "Static",
-            false,
-            false
-        )
-    end)
+    local ok, hit, res = pcall(F.rayRaw, ax, ay, az, bx, by, bz, group)
     if not ok then
         if not group or group == "Static" then
             Mod.wallInfo = "rayons indisponibles : " .. tostring(hit)
@@ -759,10 +786,8 @@ local function raycast(ax, ay, az, bx, by, bz, group)
     if nl < 0.001 then
         return nil
     end
-    local mat
-    pcall(function()
-        mat = Game.NameToString(res.material)
-    end)
+    local named, mat = pcall(F.matName, res)
+    mat = named and mat or nil
     return { x = p.x, y = p.y, z = p.z, nx = n.x / nl, ny = n.y / nl, nz = n.z / nl, mat = mat }
 end
 
@@ -865,6 +890,18 @@ local function scanStep(cam, count)
     end
 end
 
+function F.scan(cam)
+    if #Mod.texts > 0 then
+        Mod.textAt = Mod.clock
+    end
+    local busy = Mod.clock - (Mod.textAt or -99) < K.SCAN_REST
+    local rate = busy and K.SCAN_RATE or K.SCAN_IDLE
+    Mod.scanDue = math.min(SCAN_PER_FRAME, Mod.scanDue + rate * math.min(Mod.dt, 0.05))
+    local n = math.floor(Mod.scanDue)
+    Mod.scanDue = Mod.scanDue - n
+    scanStep(cam, n)
+end
+
 local function fontSizeOf(t)
     if t.airLine then
         return t.chorus and K.AIR_CHORUS_FONT or K.AIR_FONT
@@ -872,7 +909,7 @@ local function fontSizeOf(t)
     return t.chorus and CHORUS_FONT or BASE_FONT
 end
 
-local function makeText(content, size)
+local function makeText(content, size, tint)
     local font = F.wide(content) and FONTS.wide or FONTS[Mod.font] or FONTS[1]
     local w = inkText.new()
     w:SetAnchor(inkEAnchor.Centered)
@@ -880,11 +917,9 @@ local function makeText(content, size)
     w:SetFontFamily(font.path, font.style)
     w:SetFontSize(size)
     w:SetLetterCase(textLetterCase.OriginalCase)
-    w:SetTintColor(color(1))
+    w:SetTintColor(tint or color(1))
     w:SetText(content)
-    pcall(function()
-        w:SetFitToContent(true)
-    end)
+    pcall(F.fit, w)
     w:SetOpacity(0)
     return w
 end
@@ -2555,18 +2590,24 @@ local function scaleOf(t, dist)
 end
 
 local function hudSize(root)
-    local w, h
+    local c = Mod.hudCache
+    if c and Mod.clock - c.at < K.HUD_EVERY then
+        return c.w, c.h, c.how
+    end
+    c = { at = Mod.clock }
     pcall(function()
         local s = root:GetSize()
         if s and s.X and s.Y and s.X > 100 and s.Y > 100 then
-            w, h = s.X, s.Y
+            c.w, c.h, c.how = s.X, s.Y, "mesurée"
         end
     end)
-    if w then
-        return w, h, "mesurée"
+    if not c.w then
+        local dw, dh = GetDisplayResolution()
+        c.w, c.h, c.how = 1080 * dw / dh, 1080, "supposée"
     end
-    local dw, dh = GetDisplayResolution()
-    return 1080 * dw / dh, 1080, "supposée"
+    Mod.hudCache = c
+    Mod.hud = string.format("%d x %d (%s)", c.w, c.h, c.how)
+    return c.w, c.h, c.how
 end
 
 local function fitScreen(t, sx, sy, vw, vh)
@@ -2644,7 +2685,7 @@ local function wordFrame(p, cam, vw, vh, m)
     local sx = across / lc * m
     local sy = lc * m
     local angle = math.deg(atan2(cx, -cy)) * (Mod.rotFlip and -1 or 1)
-    return sx, sy, angle
+    return sx, sy, angle, ax, ay, cx, cy, (a0 + a1) * 0.5, (b0 + b1) * 0.5
 end
 
 local function updateWords(t, cam)
@@ -2960,36 +3001,61 @@ function F.buildSky(air)
     box:SetOpacity(0)
     local size = fontSizeOf(air)
     local r, g, b = F.skyColor()
-    air.letters, air.wordsL, air.cells = {}, {}, {}
+    air.face = F.rgb(r, g, b)
+    air.tints = {}
+    for j = 1, K.SKY3_LAYERS do
+        local k = 0.52 - 0.2 * j / K.SKY3_LAYERS
+        air.tints[j] = F.rgb(r * k + 0.02, g * k + 0.02, b * k + 0.05)
+    end
+    air.letters, air.wordsL, air.cells, air.probes = {}, {}, {}, {}
     for wi, word in ipairs(air.words) do
         local list = {}
         for _, ch in ipairs(utf8chars(word)) do
-            local l = { ch = ch, layers = {} }
+            local l = { ch = ch, key = (F.wide(ch) and "w" or Mod.font) .. ch }
+            if not Mod.em[l.key] and not air.probes[l.key] then
+                local w = makeText(ch, size)
+                w:Reparent(box, -1)
+                air.probes[l.key] = w
+            end
             air.letters[#air.letters + 1] = l
             list[#list + 1] = l
         end
         air.wordsL[wi] = { list = list }
     end
-    for j = K.SKY3_LAYERS, 1, -1 do
-        local k = 0.52 - 0.2 * j / K.SKY3_LAYERS
-        local tint = F.rgb(r * k + 0.02, g * k + 0.02, b * k + 0.05)
-        for _, l in ipairs(air.letters) do
-            local w = makeText(l.ch, size)
-            w:SetTintColor(tint)
-            w:Reparent(box, -1)
-            l.layers[j] = w
-        end
-    end
-    local face = F.rgb(r, g, b)
-    for _, l in ipairs(air.letters) do
-        local w = makeText(l.ch, size)
-        w:SetTintColor(face)
-        w:Reparent(box, -1)
-        l.main = w
-    end
     box:Reparent(root, -1)
     air.box, air.root = box, root
     return true
+end
+
+function F.canvas(parent)
+    local c = inkCanvas.new()
+    c:SetAnchor(inkEAnchor.Centered)
+    c:SetAnchorPoint(vec2(0.5, 0.5))
+    c:Reparent(parent, -1)
+    return c
+end
+
+function F.skyWord(air, wl)
+    local size = fontSizeOf(air)
+    local holder = F.canvas(air.box)
+    holder:SetOpacity(0)
+    wl.holder, wl.back, wl.o, wl.on = holder, {}, {}, true
+    for _, l in ipairs(wl.list) do
+        l.layers, l.o = {}, { a = 0, da = 0, x = 0, y = 0, bx = 0, by = 0, r = 0, sx = 1, sy = 1 }
+    end
+    for j = K.SKY3_LAYERS, 1, -1 do
+        local c = F.canvas(holder)
+        wl.back[j] = c
+        for _, l in ipairs(wl.list) do
+            local w = makeText(l.ch, size, air.tints[j])
+            w:Reparent(c, -1)
+            l.layers[j] = w
+        end
+    end
+    for _, l in ipairs(wl.list) do
+        l.main = makeText(l.ch, size, air.face)
+        l.main:Reparent(holder, -1)
+    end
 end
 
 function F.skyWidth(air, h, maxW)
@@ -3096,23 +3162,6 @@ function F.skySpot(cam, air, spot, d)
     return p
 end
 
-function F.skyReach(air, cam, spot, d, near, best)
-    local first
-    for _ = 1, K.SKY3_TRIES do
-        local p = F.skySpot(cam, air, spot, d)
-        first = first or p
-        if not p or p.ok then
-            return p
-        end
-        local nd = math.max(near, math.min(d * K.SKY3_STEP, p.wall and p.wall * K.SKY3_BACK_OFF or d))
-        if nd >= d or best and nd <= best.d then
-            return first
-        end
-        d = nd
-    end
-    return first
-end
-
 function F.skyPlace(cam, air)
     F.skyMeasure(air)
     local near = Mod.inCar and K.SKY3_CAR_NEAR or K.SKY3_NEAR
@@ -3129,28 +3178,79 @@ function F.skyPlace(cam, air)
     for _, spot in ipairs(K.SKY3_MORE) do
         spots[#spots + 1] = spot
     end
-    local stop = Mod.cast + clamp(K.FRAME_RAYS + K.SKY3_RAYS_MIN - Mod.cast, K.SKY3_RAYS_MIN, K.SKY3_RAYS)
-    local pick, spare
-    for _, spot in ipairs(spots) do
-        if pick and pick.d >= good or Mod.cast > stop then
-            break
-        end
-        local p = F.skyReach(air, cam, spot, d0, near, pick)
-        if p and p.ok then
-            if not pick or p.d > pick.d then
-                pick = p
-            end
-        else
-            spare = spare or p
-        end
+    air.search = { spots = spots, i = 1, tries = 0, d = d0, d0 = d0, near = near, good = good, cast = 0, frames = 0 }
+    F.skyStep(cam, air)
+    if air.search and not air.placed then
+        local p = air.search.pick or air.search.spare or air.search.first
+        F.skyCommit(air, p)
     end
-    pick = pick or spare
-    air.blocked = not pick.ok
-    air.x, air.y, air.z, air.h, air.maxW = pick.x, pick.y, pick.z, pick.h, pick.maxW
-    air.tx, air.ty, air.nx, air.ny = pick.tx, pick.ty, pick.nx, pick.ny
-    air.radius = pick.d
+end
+
+function F.skyCommit(air, p)
+    air.x, air.y, air.z, air.h, air.maxW = p.x, p.y, p.z, p.h, p.maxW
+    air.tx, air.ty, air.nx, air.ny = p.tx, p.ty, p.nx, p.ny
+    air.radius = p.d
     air.slope = 0
     air.laid = false
+    air.blocked = not p.ok
+end
+
+function F.skyStep(cam, air)
+    local s = air.search
+    local stop = Mod.cast + K.SKY3_SLICE
+    s.frames = s.frames + 1
+    while true do
+        local spot = s.spots[s.i]
+        if not spot or s.pick and s.pick.d >= s.good or s.cast > K.SKY3_RAYS then
+            break
+        end
+        if Mod.cast >= stop then
+            return
+        end
+        local before = Mod.cast
+        local p = F.skySpot(cam, air, spot, s.d)
+        s.cast = s.cast + Mod.cast - before
+        s.tries = s.tries + 1
+        local nd
+        if p and p.ok then
+            if not s.pick or p.d > s.pick.d then
+                s.pick, p.spot = p, spot
+            end
+        elseif p then
+            s.first = s.first or p
+            nd = math.max(s.near, math.min(s.d * K.SKY3_STEP, p.wall and p.wall * K.SKY3_BACK_OFF or s.d))
+            if s.tries >= K.SKY3_TRIES or nd >= s.d or s.pick and nd <= s.pick.d then
+                nd = nil
+            end
+        end
+        if nd then
+            s.d = nd
+        else
+            s.spare = s.spare or s.first
+            s.first = nil
+            s.i, s.tries, s.d = s.i + 1, 0, s.d0
+        end
+    end
+    local pick = s.pick or s.spare
+    if s.frames > 1 and s.pick then
+        local q = F.skySpot(cam, air, pick.spot, pick.d)
+        if q and (q.ok or not visibleAt(pick.x, pick.y, pick.z, cam, 0)) then
+            pick = q
+        end
+    end
+    F.skyCommit(air, pick)
+    air.placed = true
+    air.search = nil
+    if s.frames > 1 or s.again then
+        air.arrived = Mod.clock
+    end
+end
+
+function F.widthOf(w)
+    local size = w:GetDesiredSize()
+    if size and size.X and size.X >= 1 then
+        return size.X
+    end
 end
 
 function F.skyMeasure(air)
@@ -3160,23 +3260,31 @@ function F.skyMeasure(air)
     local fs = fontSizeOf(air)
     local all = true
     for _, l in ipairs(air.letters) do
-        local px
-        pcall(function()
-            local size = l.main:GetDesiredSize()
-            if size and size.X and size.X >= 1 then
-                px = size.X
+        local em = l.key and Mod.em[l.key]
+        local w = not em and (l.key and air.probes and air.probes[l.key] or l.main)
+        if w then
+            local ok, px = pcall(F.widthOf, w)
+            if ok and px then
+                em = px / fs
+                if l.key then
+                    Mod.em[l.key] = em
+                end
             end
-        end)
-        if px then
-            l.px = px
-        else
-            all = false
-            local em = F.wide(l.ch) and 1 or l.ch:match("[iIl1!'.,:;|]") and 0.26 or (l.ch:match("[mwMW]") and 0.7 or 0.48)
-            l.px = fs * em
         end
+        if not em then
+            all = false
+            em = F.wide(l.ch) and 1 or l.ch:match("[iIl1!'.,:;|]") and 0.26 or (l.ch:match("[mwMW]") and 0.7 or 0.48)
+        end
+        l.px = fs * em
     end
-    air.measured = all
+    air.measured = all or Mod.clock - air.born > K.SKY3_MEASURE
     air.laid = false
+    if air.measured and air.probes then
+        for _, w in pairs(air.probes) do
+            pcall(F.drop, air.box, w)
+        end
+        air.probes = nil
+    end
 end
 
 function F.skyLayout(air)
@@ -3227,17 +3335,194 @@ function F.skyPoint(air, s, row, lift)
     return x, y, z, air.tx * ca + air.nx * sa, air.ty * ca + air.ny * sa, air.nx * ca - air.tx * sa, air.ny * ca - air.ty * sa
 end
 
+function F.skyMove(o, w, x, y, tol)
+    if not o.x or math.abs(o.x - x) > tol or math.abs(o.y - y) > tol then
+        o.x, o.y = x, y
+        w:SetTranslation(vec2(x, y))
+    end
+end
+
+function F.skyTurn(o, w, r)
+    if not o.r or math.abs(o.r - r) > 0.06 then
+        o.r = r
+        w:SetRotation(r)
+    end
+end
+
+function F.skyZoom(o, w, sx, sy)
+    if not o.sx or math.abs(o.sx - sx) > 0.0015 * math.abs(sx) or math.abs(o.sy - sy) > 0.0015 * math.abs(sy) then
+        o.sx, o.sy = sx, sy
+        w:SetScale(vec2(sx, sy))
+    end
+end
+
+function F.skyFade(o, w, a)
+    if not o.a or o.a ~= a and (math.abs(o.a - a) >= 0.015 or a == 0 or a == 1) then
+        o.a = a
+        w:SetOpacity(a)
+    end
+end
+
+function F.skyLetter(l, x, y, bx, by, r, sx, sy, tol)
+    local o = l.o
+    if math.abs(o.x - x) > tol or math.abs(o.y - y) > tol or math.abs(o.bx - bx) > tol or math.abs(o.by - by) > tol then
+        o.x, o.y, o.bx, o.by = x, y, bx, by
+        local at = vec2(x, y)
+        l.main:SetTranslation(at)
+        local n = #l.layers
+        local flat = bx == 0 and by == 0
+        for j, w in ipairs(l.layers) do
+            w:SetTranslation(flat and at or vec2(x + bx * j / n, y + by * j / n))
+        end
+    end
+    if math.abs(o.r - r) > 0.06 then
+        o.r = r
+        l.main:SetRotation(r)
+        for _, w in ipairs(l.layers) do
+            w:SetRotation(r)
+        end
+    end
+    if math.abs(o.sx - sx) > 0.006 * sx or math.abs(o.sy - sy) > 0.006 * sy then
+        o.sx, o.sy = sx, sy
+        local v = vec2(sx, sy)
+        l.main:SetScale(v)
+        for _, w in ipairs(l.layers) do
+            w:SetScale(v)
+        end
+    end
+end
+
 function F.skyAlpha(l, a, depth)
-    if math.abs((l.a or -1) - a) >= 0.01 then
-        l.a = a
+    local o = l.o
+    if o.a ~= a and (math.abs(o.a - a) >= 0.02 or a == 0 or a == 1) then
+        o.a = a
         l.main:SetOpacity(a)
     end
-    if math.abs((l.da or -1) - depth) >= 0.01 then
-        l.da = depth
+    if o.da ~= depth and (math.abs(o.da - depth) >= 0.02 or depth == 0 or depth == 1) then
+        o.da = depth
         for _, w in ipairs(l.layers) do
             w:SetOpacity(depth)
         end
     end
+end
+
+function F.skyHide(wl)
+    if wl.holder and wl.on then
+        wl.on = false
+        wl.holder:SetVisible(false)
+    end
+end
+
+function F.skyPop(st, at, li)
+    if not at then
+        return 0
+    end
+    local k = clamp((Mod.clock - at - (li - 1) * K.SKY3_STAGGER) / K.SKY3_POP, 0, 1)
+    return 1 - (1 - k) ^ 3
+end
+
+function F.skyFar(st, air, wl, at, fr)
+    local ps, m = Mod.posScale, st.m
+    local sx, sy, angle, ax, ay, cx, cy, u0, v0 = fr[1], fr[2], fr[3], fr[4], fr[5], fr[6], fr[7], fr[8], fr[9]
+    local big = math.max(sx, sy)
+    if big > K.SKY3_MAX_SCALE then
+        sx, sy = sx * K.SKY3_MAX_SCALE / big, sy * K.SKY3_MAX_SCALE / big
+    end
+    local bx, by = fr.bx, fr.by
+    local blen, bmax = math.sqrt(bx * bx + by * by), st.fs * sy * 0.45
+    if blen > bmax then
+        bx, by = bx * bmax / blen, by * bmax / blen
+    end
+    local lc = math.sqrt(cx * cx + cy * cy)
+    local ex, ey = -cy / lc, cx / lc
+    local lx, ly = (bx * ex + by * ey) / sx, (-bx * ey + by * ex) / sy
+    local shear = (-ax * ey + ay * ex) * m / sy
+    local o = wl.o
+    F.skyMove(o, wl.holder, (u0 - 0.5) * st.vw * ps, (v0 - 0.5) * st.vh * ps, K.SKY3_TOL * 0.5)
+    F.skyTurn(o, wl.holder, angle)
+    F.skyZoom(o, wl.holder, sx, sy)
+    local n = #wl.back
+    local tol = K.SKY3_TOL / math.min(sx, sy)
+    if not wl.lx or math.abs(wl.lx - lx) > tol or math.abs(wl.ly - ly) > tol then
+        wl.lx, wl.ly = lx, ly
+        for j, c in ipairs(wl.back) do
+            c:SetTranslation(vec2(lx * j / n, ly * j / n))
+        end
+    end
+    local depth, bend = fr.depth, fr.bend
+    for li, l in ipairs(wl.list) do
+        local e = F.skyPop(st, at, li)
+        local pop, lift = 1, 0
+        if at and e < 1 then
+            pop = 1 + (1 - e) * st.popK
+            lift = (1 - e) * st.riseK * air.h / m
+        end
+        if e > 0 or st.faint > 0 then
+            local s = l.s - wl.s
+            local far = depth / math.max(depth * 0.5, depth + s * fr.turn + s * s * bend)
+            local x = s / m * far
+            F.skyLetter(l, x, x * shear - lift, 0, 0, 0, pop * far, pop * far, tol * K.SKY3_SOFT)
+        end
+        local a = st.faint + (1 - st.faint) * e
+        F.skyAlpha(l, a, a * e)
+    end
+end
+
+function F.skyNear(st, air, wl, at, cam)
+    local ps, m, vw, vh, fs = Mod.posScale, st.m, st.vw, st.vh, st.fs
+    local o = wl.o
+    F.skyMove(o, wl.holder, 0, 0, 0)
+    F.skyTurn(o, wl.holder, 0)
+    F.skyZoom(o, wl.holder, 1, 1)
+    if wl.lx ~= 0 or wl.ly ~= 0 then
+        wl.lx, wl.ly = 0, 0
+        for _, c in ipairs(wl.back) do
+            c:SetTranslation(vec2(0, 0))
+        end
+    end
+    for li, l in ipairs(wl.list) do
+        local e = F.skyPop(st, at, li)
+        local alpha = 0
+        if e > 0 or st.faint > 0 then
+            local lift = at and (1 - e) * st.riseK * air.h or 0
+            local lx, ly, lz, ltx, lty, lnx, lny = F.skyPoint(air, l.s, l.row, lift)
+            local ex, ey, ez = lx - cam.x, ly - cam.y, lz - cam.z
+            local dl = math.sqrt(ex * ex + ey * ey + ez * ez)
+            if dl > K.SKY3_CLOSE and pointInFront(lx, ly, cam) then
+                local u, v = projectPoint(lx, ly, lz)
+                if u and u > -0.25 and u < 1.25 and v > -0.25 and v < 1.25 then
+                    local pop = 1 + (at and (1 - e) * st.popK or 0)
+                    local fx, fy, fa = wordFrame(F.skyFrame(lx, ly, lz, ltx, lty), cam, vw, vh, m)
+                    local ub, vb = projectPoint(lx - lnx * st.back, ly - lny * st.back, lz - st.sink)
+                    if fx and fx > 0.01 and ub then
+                        fx, fy = fx * pop, fy * pop
+                        local big = math.max(fx, fy)
+                        if big > K.SKY3_MAX_SCALE then
+                            fx, fy = fx * K.SKY3_MAX_SCALE / big, fy * K.SKY3_MAX_SCALE / big
+                        end
+                        local bx, by = (ub - u) * vw * ps, (vb - v) * vh * ps
+                        local blen, bmax = math.sqrt(bx * bx + by * by), fs * fy * 0.45
+                        if blen > bmax then
+                            bx, by = bx * bmax / blen, by * bmax / blen
+                        end
+                        alpha = st.faint + (1 - st.faint) * e
+                        F.skyLetter(l, (u - 0.5) * vw * ps, (v - 0.5) * vh * ps, bx, by, fa, fx, fy, K.SKY3_TOL)
+                    end
+                end
+            end
+        end
+        F.skyAlpha(l, alpha, alpha * e)
+    end
+end
+
+function F.skyFrame(x, y, z, tx, ty)
+    local p = F.frameP
+    if not p then
+        p = { f = { virtual = true, tz = 0, ux = 0, uy = 0, uz = 1 } }
+        F.frameP = p
+    end
+    p.x, p.y, p.z, p.f.tx, p.f.ty = x, y, z, tx, ty
+    return p
 end
 
 function F.skyDraw(air, cam, vw, vh)
@@ -3245,96 +3530,83 @@ function F.skyDraw(air, cam, vw, vh)
     local fs = fontSizeOf(air)
     local m = air.h / fs
     local lit = litWords(air)
-    local ps = Mod.posScale
-    local back, sink = air.h * K.SKY3_DEPTH, air.h * K.SKY3_SINK
     local karaoke = Mod.skyStyle == "karaoke"
-    local faint = karaoke and K.SKY3_FAINT or 0
-    local riseK = karaoke and 0.15 or K.SKY3_KINETIC_LIFT
-    local popK = karaoke and 0.18 or K.SKY3_KINETIC_POP
-    local occ = Mod.clock - (air.occAt or -1) >= K.SKY3_OCC_EVERY
-    if occ then
-        air.occAt = Mod.clock
-    end
+    local st = F.skySt or {}
+    F.skySt = st
+    st.vw, st.vh, st.fs, st.m = vw, vh, fs, m
+    st.faint = karaoke and K.SKY3_FAINT or 0
+    st.riseK = karaoke and 0.15 or K.SKY3_KINETIC_LIFT
+    st.popK = karaoke and 0.18 or K.SKY3_KINETIC_POP
+    st.back, st.sink = air.h * K.SKY3_DEPTH, air.h * K.SKY3_SINK
+    local dt = Mod.dt or 0.016
+    local made = 0
     for wi, wl in ipairs(air.wordsL) do
         local cut = air.cut and wi > air.cut
-        if not cut and wi <= lit and not air.revealAt[wi] then
+        local want = not cut and (karaoke or wi <= lit + K.SKY3_LEAD)
+        if want and not wl.holder and made < 1 then
+            made = made + 1
+            F.skyWord(air, wl)
+        end
+        if not cut and wl.holder and wi <= lit and not air.revealAt[wi] then
             air.revealAt[wi] = Mod.clock
         end
         local at = air.revealAt[wi]
-        local x, y, z, tx, ty, nx, ny = F.skyPoint(air, wl.s, wl.row, 0)
-        local sx, sy, angle, u0, v0, ub, vb
-        if not cut then
-            sx, sy, angle = wordFrame({ x = x, y = y, z = z, f = { virtual = true, tx = tx, ty = ty, tz = 0, ux = 0, uy = 0, uz = 1 } }, cam, vw, vh, m)
-            if sx and sx > 0.01 then
-                u0, v0 = projectPoint(x, y, z)
-                ub, vb = projectPoint(x - nx * back, y - ny * back, z - sink)
-            end
-        end
-        local dx, dy, dz = x - cam.x, y - cam.y, z - cam.z
-        local dw = math.sqrt(dx * dx + dy * dy + dz * dz)
-        if occ and not cut then
-            local hid = u0 and dw > 2 and not F.skyClear(cam, x, y, z)
-            wl.hiddenAt = hid and (wl.hiddenAt or Mod.clock) or nil
-        end
-        local hidden = wl.hiddenAt and Mod.clock - wl.hiddenAt >= K.SKY3_HIDE_AFTER
-        wl.vis = clamp((wl.vis or 1) + (hidden and -4 or 6) * (Mod.dt or 0.016), 0, 1)
-        local haze = 1 - 0.55 * clamp((dw - K.SKY3_HAZE_FROM) / (K.SKY3_HAZE_TO - K.SKY3_HAZE_FROM), 0, 1)
-        for li, l in ipairs(wl.list) do
-            local alpha, e = 0, 0
-            if not cut and wl.vis > 0.01 and (at or karaoke) then
-                if at then
-                    local k = clamp((Mod.clock - at - (li - 1) * K.SKY3_STAGGER) / K.SKY3_POP, 0, 1)
-                    e = 1 - (1 - k) ^ 3
+        local show = false
+        if want and wl.holder and (at or karaoke) then
+            local x, y, z, tx, ty, nx, ny = F.skyPoint(air, wl.s, wl.row, 0)
+            local dx, dy, dz = x - cam.x, y - cam.y, z - cam.z
+            local dw = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local near = dw < K.SKY3_NEARBY or wl.w > dw * 0.5
+            local fr = st.fr or {}
+            st.fr = fr
+            fr[1] = nil
+            if not near then
+                fr[1], fr[2], fr[3], fr[4], fr[5], fr[6], fr[7], fr[8], fr[9] = wordFrame(F.skyFrame(x, y, z, tx, ty), cam, vw, vh, m)
+                local u, v = fr[8], fr[9]
+                if fr[1] and (fr[1] <= 0.01 or u < -0.35 or u > 1.35 or v < -0.35 or v > 1.35) then
+                    fr[1] = nil
                 end
-                local lift = at and (1 - e) * riseK * air.h or 0
-                local lx, ly, lz, ltx, lty, lnx, lny = F.skyPoint(air, l.s, l.row, lift)
-                local ex, ey, ez = lx - cam.x, ly - cam.y, lz - cam.z
-                local dl = math.sqrt(ex * ex + ey * ey + ez * ez)
-                local u, v, lsx, lsy, la, bx, by
-                if dl > K.SKY3_CLOSE and pointInFront(lx, ly, cam) then
-                    u, v = projectPoint(lx, ly, lz)
-                end
-                if u and (u < -0.25 or u > 1.25 or v < -0.25 or v > 1.25) then
-                    u = nil
-                end
-                if u then
-                    local pop = 1 + (at and (1 - e) * popK or 0)
-                    if dl < K.SKY3_EXACT or not u0 or not ub then
-                        local fx, fy, fa = wordFrame({ x = lx, y = ly, z = lz, f = { virtual = true, tx = ltx, ty = lty, tz = 0, ux = 0, uy = 0, uz = 1 } }, cam, vw, vh, m)
-                        local ub2, vb2 = projectPoint(lx - lnx * back, ly - lny * back, lz - sink)
-                        if fx and fx > 0.01 and ub2 then
-                            lsx, lsy, la = fx * pop, fy * pop, fa
-                            bx, by = (ub2 - u) * vw * ps, (vb2 - v) * vh * ps
-                        end
+                if fr[1] then
+                    local ub, vb = projectPoint(x - nx * st.back, y - ny * st.back, z - st.sink)
+                    local flat = math.sqrt(math.max(0, 1 - cam.pitch * cam.pitch))
+                    fr.depth = (dx * cam.fx + dy * cam.fy) * flat + dz * cam.pitch
+                    fr.turn = (tx * cam.fx + ty * cam.fy) * flat
+                    fr.bend = (nx * cam.fx + ny * cam.fy) * flat * 0.5 / air.radius
+                    if ub and fr.depth > 0.5 then
+                        fr.bx, fr.by = (ub - u) * vw * Mod.posScale, (vb - v) * vh * Mod.posScale
                     else
-                        local ratio = dw / dl
-                        lsx, lsy, la = sx * ratio * pop, sy * ratio * pop, angle
-                        bx, by = (ub - u0) * vw * ps * ratio, (vb - v0) * vh * ps * ratio
-                    end
-                end
-                if lsx then
-                    local big = math.max(lsx, lsy)
-                    if big > K.SKY3_MAX_SCALE then
-                        lsx, lsy = lsx * K.SKY3_MAX_SCALE / big, lsy * K.SKY3_MAX_SCALE / big
-                    end
-                    local blen, bmax = math.sqrt(bx * bx + by * by), fs * lsy * 0.45
-                    if blen > bmax then
-                        bx, by = bx * bmax / blen, by * bmax / blen
-                    end
-                    local px, py = (u - 0.5) * vw * ps, (v - 0.5) * vh * ps
-                    alpha = (faint + (1 - faint) * e) * haze * wl.vis
-                    l.main:SetTranslation(vec2(px, py))
-                    l.main:SetRotation(la)
-                    l.main:SetScale(vec2(lsx, lsy))
-                    local n = #l.layers
-                    for j, w in ipairs(l.layers) do
-                        w:SetTranslation(vec2(px + bx * j / n, py + by * j / n))
-                        w:SetRotation(la)
-                        w:SetScale(vec2(lsx, lsy))
+                        fr[1] = nil
                     end
                 end
             end
-            F.skyAlpha(l, alpha, alpha * e)
+            if Mod.occLeft > 0 and Mod.clock - (wl.occAt or -1) >= K.SKY3_OCC_EVERY then
+                wl.occAt = Mod.clock
+                local hid = false
+                if fr[1] and dw > 2 then
+                    Mod.occLeft = Mod.occLeft - 1
+                    hid = not F.skyClear(cam, x, y, z)
+                end
+                wl.hiddenAt = hid and (wl.hiddenAt or Mod.clock) or nil
+            end
+            local hidden = wl.hiddenAt and Mod.clock - wl.hiddenAt >= K.SKY3_HIDE_AFTER
+            wl.vis = clamp((wl.vis or 1) + (hidden and -4 or 6) * dt, 0, 1)
+            show = wl.vis > 0.01 and (near or fr[1] ~= nil)
+            if show then
+                local haze = 1 - 0.55 * clamp((dw - K.SKY3_HAZE_FROM) / (K.SKY3_HAZE_TO - K.SKY3_HAZE_FROM), 0, 1)
+                if not wl.on then
+                    wl.on = true
+                    wl.holder:SetVisible(true)
+                end
+                F.skyFade(wl.o, wl.holder, haze * wl.vis)
+                if near then
+                    F.skyNear(st, air, wl, at, cam)
+                else
+                    F.skyFar(st, air, wl, at, fr)
+                end
+            end
+        end
+        if not show then
+            F.skyHide(wl)
         end
     end
 end
@@ -3343,17 +3615,17 @@ function F.skyShow(air, cam, a)
     if air.arrived then
         a = a * math.min(1, (Mod.clock - air.arrived) / K.AIR_ARRIVE)
     end
-    if a <= 0.01 then
-        air.box:SetVisible(false)
+    local on = a > 0.01 and air.placed == true
+    if on ~= air.on then
+        air.on = on
+        air.box:SetVisible(on)
+    end
+    if not on then
         return
     end
-    local vw, vh, how = hudSize(air.root)
-    Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
-    air.box:SetVisible(true)
-    air.box:SetOpacity(a)
-    air.box:SetTranslation(vec2(0, 0))
-    air.box:SetRotation(0)
-    air.box:SetScale(vec2(1, 1))
+    local vw, vh = hudSize(air.root)
+    air.o = air.o or {}
+    F.skyFade(air.o, air.box, a)
     F.skyDraw(air, cam, vw, vh)
 end
 
@@ -3397,7 +3669,9 @@ function F.skyUpdate(t, cam)
     local lit = litWords(air)
     local remaining = not t.dying and lit < #air.words
     local age = Mod.clock - (air.arrived or air.born)
-    if remaining and (air.blocked and age > K.SKY3_RETRY or age > K.SKY3_REPLACE and (not F.skySeen(air, cam) or F.skyPassing(air, cam))) then
+    if air.search then
+        F.skyStep(cam, air)
+    elseif remaining and (air.blocked and age > K.SKY3_RETRY or age > K.SKY3_REPLACE and (not F.skySeen(air, cam) or F.skyPassing(air, cam))) then
         if lit >= 1 then
             t.oldAirs = t.oldAirs or {}
             if #t.oldAirs >= 4 then
@@ -3414,6 +3688,9 @@ function F.skyUpdate(t, cam)
             t.air = nil
             if startAir(t, air.from + lit, cam) and t.air then
                 t.air.arrived = Mod.clock
+                if t.air.search then
+                    t.air.search.again = true
+                end
                 return
             end
             table.remove(t.oldAirs)
@@ -3421,7 +3698,11 @@ function F.skyUpdate(t, cam)
             t.air = air
         end
         placeAir(cam, air)
-        air.arrived = Mod.clock
+        if air.search then
+            air.search.again = true
+        else
+            air.arrived = Mod.clock
+        end
     end
     F.skyShow(air, cam, alphaOf(air))
 end
@@ -3487,8 +3768,7 @@ local function updateAir(t, cam)
         air.box:SetVisible(false)
         return
     end
-    local vw, vh, how = hudSize(air.root)
-    Mod.hud = string.format("%d x %d (%s)", vw, vh, how)
+    local vw, vh = hudSize(air.root)
     if not air.sky then
         if not front then
             air.box:SetVisible(false)
@@ -4024,6 +4304,9 @@ function F.writeState()
         "radio_elapsed=" .. string.format("%.2f", Mod.clock - (Mod.radioSince or Mod.clock)),
         "radio_fresh=" .. F.flag(Mod.radioFresh),
         "radio_info=" .. F.oneLine(Mod.radioInfo),
+        "perf=" .. F.oneLine(Mod.perfText or ""),
+        "perf_top=" .. string.format("mod %.0f ms, image %.0f ms, rayons %d", Mod.perfTop.ms, Mod.perfTop.frame, Mod.perfTop.rays),
+        "perf_log=" .. F.oneLine(table.concat(Mod.perfLog or {}, " ; ")),
         "end",
     }
     local f = io.open(K.STATE, "w")
@@ -4087,15 +4370,59 @@ registerForEvent("onOverlayClose", function()
     Mod.overlay = false
 end)
 
-registerForEvent("onUpdate", function(dt)
+function F.mounted()
+    return Game.GetMountedVehicle(Game.GetPlayer())
+end
+
+function F.systems()
+    Mod.camSys = Game.GetCameraSystem()
+    Mod.raySys = Game.GetSpatialQueriesSystem()
+end
+
+function F.perf(dt, sec)
+    local p, top = Mod.perfNow, Mod.perfTop
+    local ms = sec * 1000
+    p.n = (p.n or 0) + 1
+    p.t = (p.t or 0) + dt
+    p.ms = (p.ms or 0) + ms
+    p.max = math.max(p.max or 0, ms)
+    p.rays = math.max(p.rays or 0, Mod.cast)
+    local usual = p.usual or dt
+    if dt > usual * K.PERF_SLOW and dt > 0.014 then
+        p.slow = (p.slow or 0) + 1
+        if ms > dt * 500 then
+            p.ours = (p.ours or 0) + 1
+        end
+    end
+    p.frame = math.max(p.frame or 0, dt * 1000)
+    p.usual = usual + (math.min(dt, usual * 2) - usual) * 0.02
+    top.ms, top.frame, top.rays = math.max(top.ms, ms), math.max(top.frame, Mod.clock > 10 and dt * 1000 or 0), math.max(top.rays, Mod.cast)
+    if p.t >= K.PERF_EVERY then
+        Mod.perfText = string.format(
+            "%.0f fps, mod %.2f ms moy, %.0f ms max, image la plus longue %.0f ms, saccades %d dont mod %d, rayons max %d",
+            p.n / p.t, p.ms / p.n, p.max, p.frame, p.slow or 0, p.ours or 0, p.rays
+        )
+        Mod.perfNow = { usual = p.usual }
+        if #Mod.texts > 0 then
+            Mod.perfLog = Mod.perfLog or {}
+            table.insert(Mod.perfLog, Mod.perfText)
+            while #Mod.perfLog > 12 do
+                table.remove(Mod.perfLog, 1)
+            end
+        end
+    end
+end
+
+function F.update(dt)
     Mod.clock = Mod.clock + dt
     Mod.dt = dt
     Mod.rays = K.PLAN_RAYS
     Mod.cast = 0
+    Mod.occLeft = K.SKY3_OCC_WORDS
+    Mod.camSys, Mod.raySys = nil, nil
+    pcall(F.systems)
     F.tick(dt)
-    local okCar, car = pcall(function()
-        return Game.GetMountedVehicle(Game.GetPlayer())
-    end)
+    local okCar, car = pcall(F.mounted)
     Mod.inCar = okCar and car ~= nil
     Mod.skip = Mod.inCar and CAR_SKIP or 0
     local okMove, dx, dy, dz = pcall(trackMotion, dt)
@@ -4144,8 +4471,8 @@ registerForEvent("onUpdate", function(dt)
     if not cam then
         return
     end
-    if Mod.walls then
-        pcall(scanStep, cam, SCAN_PER_FRAME)
+    if Mod.walls and Mod.alive then
+        pcall(F.scan, cam)
     end
     if Mod.skyMsg then
         local ok = pcall(updateSkyMsg, cam)
@@ -4177,6 +4504,12 @@ registerForEvent("onUpdate", function(dt)
             end
         end
     end
+end
+
+registerForEvent("onUpdate", function(dt)
+    local start = os.clock()
+    F.update(dt)
+    F.perf(dt, os.clock() - start)
 end)
 
 registerForEvent("onDraw", function()
@@ -4185,6 +4518,7 @@ registerForEvent("onDraw", function()
             ImGui.Text(Mod.status)
             if Mod.dev then
             ImGui.Text("Rendu : " .. Mod.renderer)
+            ImGui.Text("Vitesse du mod : " .. (Mod.perfText or "mesure en cours"))
             ImGui.Text("HUD : " .. Mod.hud)
             local fresh = 0
             for _, h in pairs(Mod.hits) do
