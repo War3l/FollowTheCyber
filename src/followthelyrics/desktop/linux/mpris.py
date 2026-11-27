@@ -84,6 +84,13 @@ def pick(players, blocked, guard):
     return None, ""
 
 
+def local_path(url):
+    parts = urllib.parse.urlsplit(url or "")
+    if parts.scheme != "file":
+        return ""
+    return urllib.request.url2pathname(parts.path)
+
+
 def now_playing_of(player, site):
     return track.NowPlaying(
         title=player.title,
@@ -94,6 +101,7 @@ def now_playing_of(player, site):
         playing=player.playing,
         app=player.app_id,
         site=site,
+        path=local_path(player.page_url),
     )
 
 

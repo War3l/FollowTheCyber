@@ -93,6 +93,13 @@ def test_now_playing_cleans_artist():
     assert playing.artist == "Chaine"
     assert playing.playing
     assert playing.site == "youtube"
+    assert playing.path == ""
+
+
+def test_local_files_give_their_path(tmp_path):
+    song = tmp_path / "song.flac"
+    assert mpris.local_path(song.as_uri()) == str(song)
+    assert mpris.local_path("https://example.com/a.flac") == ""
 
 
 def test_load_cover_reads_local_files_and_rejects_other_schemes(tmp_path):

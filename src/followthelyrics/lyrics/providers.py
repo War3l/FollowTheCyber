@@ -248,6 +248,10 @@ def _fetch(
                 break
     if not lines:
         return None
+    return tidy(lines, title, artist)
+
+
+def tidy(lines, title, artist):
     lines = parsing.strip_credits(lines, title, artist)
     return parsing.split_adlibs(parsing.extract_singers(lines, artist))
 

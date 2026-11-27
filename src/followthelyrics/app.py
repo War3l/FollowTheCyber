@@ -530,6 +530,8 @@ class App:
         self.cfg["lang"] = code
         settings.save_config(self.cfg)
         i18n.set_language(code)
+        if self.cyber is not None:
+            self.cyber.send()
         if self.act_open is not None:
             self.act_open.setText(i18n.tr("Ouvrir le panneau"))
         if self.act_quit is not None:

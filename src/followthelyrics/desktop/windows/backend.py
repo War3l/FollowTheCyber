@@ -11,10 +11,12 @@ from followthelyrics.desktop.windows import hotkeys
 from followthelyrics.desktop.windows import install
 from followthelyrics.desktop.windows import session
 from followthelyrics.desktop.windows import windowing
+from followthelyrics.lyrics import local
 
 assert sys.platform == "win32"
 
 SMTC_MODULE = "followthelyrics.desktop.windows.smtc"
+FILES_MODULE = "followthelyrics.desktop.windows.openfiles"
 WASAPI_MODULE = "followthelyrics.desktop.windows.audio"
 RELEASE = ports.ReleaseFormat(
     asset=settings.APP_NAME + ".exe", magic=b"MZ", min_size=5_000_000
@@ -24,6 +26,10 @@ RELEASE = ports.ReleaseFormat(
 class SmtcMedia:
     def open(self):
         return importlib.import_module(SMTC_MODULE).SmtcSession()
+
+    def player_files(self, app_id):
+        files = importlib.import_module(FILES_MODULE)
+        return files.player_files(app_id, local.AUDIO_EXTS)
 
 
 class WasapiAudio:

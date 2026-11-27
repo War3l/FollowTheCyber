@@ -1208,10 +1208,10 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "LÍNEA · BUSCANDO PALABRA A PALABRA...",
         "逐行 · 正在查找逐字歌词...",
     ),
-    "Cyberpunk pas encore trouvé": (
-        "Cyberpunk not found yet",
-        "Cyberpunk aún no encontrado",
-        "尚未找到 Cyberpunk",
+    "En attente de Cyberpunk": (
+        "Waiting for Cyberpunk",
+        "Esperando a Cyberpunk",
+        "正在等待 Cyberpunk",
     ),
     "Lance le jeu et mets-le au premier plan une fois, ou choisis son dossier : l'appli installe le mod toute seule.": (
         "Launch the game and bring it to the front once, or choose its folder: the app installs the mod by itself.",

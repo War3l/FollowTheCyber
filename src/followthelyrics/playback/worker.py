@@ -8,6 +8,7 @@ from PyQt6.QtCore import pyqtSignal
 
 from followthelyrics import i18n
 from followthelyrics.lyrics import cache
+from followthelyrics.lyrics import local
 from followthelyrics.lyrics import providers
 from followthelyrics.playback import sites
 
@@ -153,6 +154,15 @@ class MediaWorker(QThread):
             self._cache[np.key] = None
             self.lyrics.emit(np.key, None)
             return
+        mine = self._local(np)
+        if mine:
+            self._retry.pop(np.key, None)
+            self._cache[np.key] = mine
+            self.lyrics.emit(np.key, mine)
+            self._asked.add(np.key)
+            self._translate(mine)
+            self.translated.emit(np.key)
+            return
         found, lines = cache.cache_load(np.title, np.artist, np.duration)
         if found:
             self._cache[np.key] = lines
@@ -203,6 +213,25 @@ class MediaWorker(QThread):
                 final=providers.has_words(lines),
             )
         self._queue_upgrade(np, lines)
+
+    def _local(self, np):
+        path = getattr(np, "path", "")
+        paths, dirs = ([path] if path else []), []
+        finder = getattr(self.media, "player_files", None)
+        if not paths and finder is not None:
+            try:
+                paths, dirs = finder(np.app)
+            except Exception:
+                logger.debug("_local failed", exc_info=True)
+        try:
+            lines = local.find(np.title, np.artist, paths, dirs)
+        except Exception:
+            logger.warning("_local failed", exc_info=True)
+            return None
+        if not lines:
+            return None
+        logger.info("local lyrics for %s", np.title)
+        return providers.tidy(lines, np.title, np.artist)
 
     def _queue_upgrade(self, np, lines):
         if not self.upgrade or providers.has_words(lines):

@@ -14,7 +14,7 @@ from followthelyrics.ui import widgets
 
 NOT_FOUND = {
     "": (
-        "Cyberpunk pas encore trouvé",
+        "En attente de Cyberpunk",
         "Lance le jeu et mets-le au premier plan une fois, ou choisis son "
         "dossier : l'appli installe le mod toute seule.",
     ),

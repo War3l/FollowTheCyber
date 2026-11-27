@@ -228,3 +228,13 @@ def test_worker_prefers_pc_music_over_the_radio():
     assert w._with_radio(None) is radio
     w.radio = lambda: None
     assert w._with_radio(paused) is paused
+
+
+def test_language_goes_to_the_mod_and_comes_back():
+    rows = cyber_mod.control_rows({"lang": "es"}, 1, app_lang="fr")
+    keys = dict(r.split("=", 1) for r in rows if "=" in r)
+    assert keys["lang"] == "es"
+    assert keys["applang"] == "fr"
+    assert cyber_mod.clean({})["lang"] == "auto"
+    assert cyber_mod.clean({"lang": "xx"})["lang"] == "auto"
+    assert cyber_mod.from_state({"lang": "zh"})["lang"] == "zh"

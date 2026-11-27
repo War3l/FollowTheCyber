@@ -315,6 +315,54 @@ local K = {
 
 local F = {}
 
+F.LANGS = { "auto", "en", "fr", "es", "zh" }
+F.LANG_NAMES = { auto = "Auto", en = "English", fr = "Français", es = "Español", zh = "中文 (Chinese)" }
+F.LANG_COL = { en = 1, es = 2, zh = 3 }
+F.TR = {
+    ["en attente de FollowTheLyrics"] = { "waiting for FollowTheLyrics", "esperando a FollowTheLyrics", "正在等待 FollowTheLyrics" },
+    ["pas de lien avec FollowTheLyrics"] = { "no link with FollowTheLyrics", "sin conexión con FollowTheLyrics", "未连接到 FollowTheLyrics" },
+    ["FollowTheLyrics est fermé"] = { "FollowTheLyrics is closed", "FollowTheLyrics está cerrado", "FollowTheLyrics 已关闭" },
+    ["connecté à FollowTheLyrics"] = { "connected to FollowTheLyrics", "conectado a FollowTheLyrics", "已连接到 FollowTheLyrics" },
+    ["FollowTheLyrics ne répond plus"] = { "FollowTheLyrics stopped responding", "FollowTheLyrics no responde", "FollowTheLyrics 无响应" },
+    ["il manque Codeware (et RED4ext) : installe-les puis relance le jeu"] = {
+        "Codeware (and RED4ext) missing: install them, then restart the game",
+        "faltan Codeware (y RED4ext): instálalos y reinicia el juego",
+        "缺少 Codeware（和 RED4ext）：安装后重启游戏",
+    },
+    ["relance complètement le jeu : FollowTheCyber.archive n'est pas chargée"] = {
+        "fully restart the game: FollowTheCyber.archive is not loaded",
+        "reinicia el juego por completo: FollowTheCyber.archive no está cargado",
+        "请完全重启游戏：FollowTheCyber.archive 未加载",
+    },
+    ["texte du jeu indisponible : "] = { "game text unavailable: ", "texto del juego no disponible: ", "游戏文本不可用：" },
+    ["erreur d'affichage : "] = { "display error: ", "error de visualización: ", "显示错误：" },
+    ["erreur : "] = { "error: ", "error: ", "错误：" },
+    ["Paroles dans le jeu"] = { "Lyrics in game", "Letras en el juego", "游戏内歌词" },
+    ["Afficher"] = { "Show", "Mostrar", "显示" },
+    ["Lettres 3D"] = { "3D letters", "Letras 3D", "3D 字母" },
+    ["Murs"] = { "Walls", "Paredes", "墙面" },
+    ["Les deux"] = { "Both", "Ambos", "两者" },
+    ["Style des lettres 3D"] = { "3D letter style", "Estilo de letras 3D", "3D 字母样式" },
+    ["Cinétique"] = { "Kinetic", "Cinético", "动态" },
+    ["Karaoké"] = { "Karaoke", "Karaoke", "卡拉 OK" },
+    ["Taille"] = { "Size", "Tamaño", "大小" },
+    ["Distance du texte 3D (m)"] = { "3D text distance (m)", "Distancia del texto 3D (m)", "3D 文字距离（米）" },
+    ["Glow"] = { "Glow", "Brillo", "光晕" },
+    ["Police"] = { "Font", "Fuente", "字体" },
+    ["Vérifier que ça marche"] = { "Check that it works", "Comprobar que funciona", "检查是否正常" },
+    ["Couleur des lettres"] = { "Letter color", "Color de las letras", "字母颜色" },
+    ["Blanc"] = { "White", "Blanco", "白色" },
+    ["Couleur de l'album"] = { "Album color", "Color del álbum", "专辑颜色" },
+    ["Couleur du ciel"] = { "Sky color", "Color del cielo", "天空颜色" },
+    ["Monte le son encore une fois ce soir"] = {
+        "Turn it up one more time tonight",
+        "Sube el volumen una vez más esta noche",
+        "Turn it up one more time tonight",
+    },
+    ["Langue"] = { "Language", "Idioma", "语言" },
+}
+F.TR_PREFIX = { "texte du jeu indisponible : ", "erreur d'affichage : ", "erreur : " }
+
 local AIR_GLOW = {}
 for i = 0, 5 do
     local a = i * math.pi / 3
@@ -359,6 +407,8 @@ local Mod = {
     openMode = "sky",
     show = "both",
     skyStyle = "kinetic",
+    lang = "auto",
+    appLang = "en",
     dev = false,
     version = "",
     radio = true,
@@ -382,6 +432,28 @@ local Mod = {
     overlay = false,
     lastSurface = nil,
 }
+
+function F.lang()
+    local lang = Mod.lang ~= "auto" and Mod.lang or Mod.appLang
+    return F.LANG_NAMES[lang] and lang ~= "auto" and lang or "en"
+end
+
+function F.tr(text)
+    local col = F.LANG_COL[F.lang()]
+    if not col or type(text) ~= "string" then
+        return text
+    end
+    local row = F.TR[text]
+    if row then
+        return row[col]
+    end
+    for _, prefix in ipairs(F.TR_PREFIX) do
+        if text:sub(1, #prefix) == prefix then
+            return F.TR[prefix][col] .. text:sub(#prefix + 1)
+        end
+    end
+    return text
+end
 
 local TAG_STEP = 0.05
 local TAG_WORD_TIME = 0.2
@@ -4073,7 +4145,7 @@ end
 
 function F.command(name)
     if name == "test_line" then
-        spawn("Monte le son encore une fois ce soir", false)
+        spawn(F.tr("Monte le son encore une fois ce soir"), false)
     elseif name == "test_chorus" then
         spawn("Encore une fois", true)
     elseif name == "test_sky" then
@@ -4148,6 +4220,12 @@ function F.readControl()
     end
     if c.dev then
         Mod.dev = c.dev == "1"
+    end
+    if c.lang and F.LANG_NAMES[c.lang] then
+        Mod.lang = c.lang
+    end
+    if c.applang and F.LANG_NAMES[c.applang] then
+        Mod.appLang = c.applang
     end
 end
 
@@ -4287,6 +4365,7 @@ function F.writeState()
         "open=" .. Mod.openMode,
         "show=" .. Mod.show,
         "style=" .. Mod.skyStyle,
+        "lang=" .. Mod.lang,
         "color=" .. ({ "white", "album", "sky" })[Mod.colorMode],
         "font=" .. (FONTS[Mod.font] or FONTS[1]).name:lower(),
         "size=" .. string.format("%.2f", Mod.size),
@@ -4515,7 +4594,16 @@ end)
 registerForEvent("onDraw", function()
     if Mod.overlay then
         if ImGui.Begin("FollowTheLyrics") then
-            ImGui.Text(Mod.status)
+            ImGui.Text(F.tr(Mod.status))
+            local langLabel = F.tr("Langue") .. (F.lang() == "en" and "" or " (Language)")
+            if ImGui.BeginCombo(langLabel, F.LANG_NAMES[Mod.lang] or "Auto") then
+                for _, k in ipairs(F.LANGS) do
+                    if ImGui.Selectable(F.LANG_NAMES[k], Mod.lang == k) then
+                        Mod.lang = k
+                    end
+                end
+                ImGui.EndCombo()
+            end
             if Mod.dev then
             ImGui.Text("Rendu : " .. Mod.renderer)
             ImGui.Text("Vitesse du mod : " .. (Mod.perfText or "mesure en cours"))
@@ -4544,9 +4632,9 @@ registerForEvent("onDraw", function()
                 #bad > 0 and table.concat(bad, ", ") or "aucun"
             ))
             end
-            Mod.enabled = ImGui.Checkbox("Paroles dans le jeu", Mod.enabled)
-            local showNames = { sky = "Lettres 3D", walls = "Murs", both = "Les deux" }
-            if ImGui.BeginCombo("Afficher", showNames[Mod.show] or showNames.both) then
+            Mod.enabled = ImGui.Checkbox(F.tr("Paroles dans le jeu"), Mod.enabled)
+            local showNames = { sky = F.tr("Lettres 3D"), walls = F.tr("Murs"), both = F.tr("Les deux") }
+            if ImGui.BeginCombo(F.tr("Afficher"), showNames[Mod.show] or showNames.both) then
                 for _, k in ipairs({ "sky", "walls", "both" }) do
                     if ImGui.Selectable(showNames[k], Mod.show == k) then
                         Mod.show = k
@@ -4555,11 +4643,11 @@ registerForEvent("onDraw", function()
                 end
                 ImGui.EndCombo()
             end
-            if ImGui.BeginCombo("Style des lettres 3D", Mod.skyStyle == "karaoke" and "Karaoké" or "Cinétique") then
-                if ImGui.Selectable("Cinétique", Mod.skyStyle == "kinetic") then
+            if ImGui.BeginCombo(F.tr("Style des lettres 3D"), F.tr(Mod.skyStyle == "karaoke" and "Karaoké" or "Cinétique")) then
+                if ImGui.Selectable(F.tr("Cinétique"), Mod.skyStyle == "kinetic") then
                     Mod.skyStyle = "kinetic"
                 end
-                if ImGui.Selectable("Karaoké", Mod.skyStyle == "karaoke") then
+                if ImGui.Selectable(F.tr("Karaoké"), Mod.skyStyle == "karaoke") then
                     Mod.skyStyle = "karaoke"
                 end
                 ImGui.EndCombo()
@@ -4568,13 +4656,13 @@ registerForEvent("onDraw", function()
                 Mod.radio = ImGui.Checkbox("Paroles de la radio du jeu", Mod.radio)
                 ImGui.Text("Radio : " .. tostring(Mod.radioInfo))
             end
-            Mod.size = ImGui.SliderFloat("Taille", Mod.size, 0.4, 2.5)
-            Mod.dist = ImGui.SliderFloat("Distance du texte 3D (m)", Mod.dist, K.SKY3_D_MIN, K.SKY3_D_MAX)
-            Mod.glow = ImGui.SliderFloat("Glow", Mod.glow, 0, 0.35)
+            Mod.size = ImGui.SliderFloat(F.tr("Taille"), Mod.size, 0.4, 2.5)
+            Mod.dist = ImGui.SliderFloat(F.tr("Distance du texte 3D (m)"), Mod.dist, K.SKY3_D_MIN, K.SKY3_D_MAX)
+            Mod.glow = ImGui.SliderFloat(F.tr("Glow"), Mod.glow, 0, 0.35)
             if Mod.dev then
                 Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
             end
-            if ImGui.BeginCombo("Police", FONTS[Mod.font].name) then
+            if ImGui.BeginCombo(F.tr("Police"), FONTS[Mod.font].name) then
                 for i, f in ipairs(FONTS) do
                     if ImGui.Selectable(f.name, i == Mod.font) then
                         Mod.font = i
@@ -4586,8 +4674,8 @@ registerForEvent("onDraw", function()
                 Mod.rotFlip = ImGui.Checkbox("Inverser l'inclinaison sur les murs", Mod.rotFlip)
                 Mod.flipY = ImGui.Checkbox("Inverser la hauteur", Mod.flipY)
             end
-            if ImGui.Button(Mod.dev and "Tester une ligne" or "Vérifier que ça marche") then
-                spawn("Monte le son encore une fois ce soir", false)
+            if ImGui.Button(Mod.dev and "Tester une ligne" or F.tr("Vérifier que ça marche")) then
+                spawn(F.tr("Monte le son encore une fois ce soir"), false)
             end
             if Mod.dev then
                 ImGui.SameLine()
@@ -4600,9 +4688,9 @@ registerForEvent("onDraw", function()
             end
             ImGui.Separator()
             if GLYPHS then
-                if GLYPHS.colors and ImGui.BeginCombo("Couleur des lettres", COLOR_MODES[Mod.colorMode]) then
+                if GLYPHS.colors and ImGui.BeginCombo(F.tr("Couleur des lettres"), F.tr(COLOR_MODES[Mod.colorMode])) then
                     for i, name in ipairs(COLOR_MODES) do
-                        if ImGui.Selectable(name, i == Mod.colorMode) then
+                        if ImGui.Selectable(F.tr(name), i == Mod.colorMode) then
                             Mod.colorMode = i
                         end
                     end

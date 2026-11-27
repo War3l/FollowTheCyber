@@ -3,6 +3,7 @@ import os
 import time
 from pathlib import Path
 
+from followthelyrics import i18n
 from followthelyrics.config import settings
 from followthelyrics.playback import track
 from followthelyrics.system import cyber_install
@@ -17,6 +18,7 @@ CHOICES = {
     "style": ("kinetic", "karaoke"),
     "color": ("sky", "album", "white"),
     "font": ("rajdhani", "orbitron"),
+    "lang": ("auto", "en", "fr", "es", "zh"),
 }
 NUMBERS = {
     "size": (0.4, 2.5),
@@ -36,6 +38,7 @@ DEFAULTS = {
     "style": "kinetic",
     "color": "sky",
     "font": "rajdhani",
+    "lang": "auto",
     "size": 1.0,
     "dist": 9.0,
     "glow": 0.1,
@@ -105,9 +108,10 @@ def differs(cfg_values, state_values):
     return changed
 
 
-def control_rows(values, rev, cmd="", dev_mode=False):
+def control_rows(values, rev, cmd="", dev_mode=False, app_lang="en"):
     v = clean(values)
     rows = [f"rev={rev}", f"cmd={cmd}", f"dev={'1' if dev_mode else '0'}"]
+    rows.append(f"applang={app_lang}")
     rows.extend(f"{key}={'1' if v[key] else '0'}" for key in TOGGLES)
     rows.extend(f"{key}={v[key]}" for key in CHOICES)
     rows.append(f"size={v['size']:.2f}")
@@ -292,7 +296,7 @@ class CyberLink:
     def send(self):
         values = dict(self.values, radio=self.radio_on())
         return self.bridge.write_control(
-            control_rows(values, self.rev, self.cmd, self.dev)
+            control_rows(values, self.rev, self.cmd, self.dev, i18n.language())
         )
 
     def connected(self):

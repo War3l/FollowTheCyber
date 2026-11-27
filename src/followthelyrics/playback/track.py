@@ -13,6 +13,7 @@ class NowPlaying:
     playing: bool
     app: str
     site: str = ""
+    path: str = ""
 
     @property
     def key(self):

@@ -25,7 +25,7 @@ Install
 1. Install Cyber Engine Tweaks, RED4ext and Codeware, and launch the game
    once with them.
 2. Unzip this folder anywhere (Desktop, Documents...).
-3. Run FollowTheCyber-BetaV4.exe.
+3. Run FollowTheCyber-BetaV5.exe.
    If Windows shows "Windows protected your PC", click "More info"
    then "Run anyway".
 4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
@@ -54,7 +54,11 @@ How to use it
   (the wall letters only exist for the Latin alphabet for now).
 - "Check that it works" shows a test line in front of you, no music needed.
 - The same settings are also in the Cyber Engine Tweaks overlay, in the
-  "FollowTheLyrics" window (that window is only in French for now).
+  "FollowTheLyrics" window. It follows the app's language; change it with
+  the "Language" menu at the top of that window.
+- Local players like foobar2000 work too: if your music files already have
+  synced lyrics (a .lrc file next to the song, lyrics saved in the file's
+  tags, or the foobar2000 "lyrics" folder), those are used first.
 
 
 Found a bug or something looks weird?
@@ -79,4 +83,4 @@ Uninstall
 Delete these from your Cyberpunk 2077 folder:
 - bin\x64\plugins\cyber_engine_tweaks\mods\FollowTheLyrics
 - archive\pc\mod\FollowTheCyber.archive
-Then delete FollowTheCyber-BetaV4.exe.
+Then delete FollowTheCyber-BetaV5.exe.
