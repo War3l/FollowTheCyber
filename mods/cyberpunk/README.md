@@ -7,7 +7,7 @@ Le mod ne fait rien seul : il lit les paroles que FollowTheCyber lui envoie. Il 
 ## Installer
 
 1. Installe [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107), [RED4ext](https://www.nexusmods.com/cyberpunk2077/mods/2380) et [Codeware](https://www.nexusmods.com/cyberpunk2077/mods/7780). Sans Codeware, rien ne s'affiche.
-2. Lance `FollowTheCyber-BetaV5.exe`.
+2. Lance `FollowTheCyber-OpenBetaV1.exe`.
 3. Lance le jeu. Dès qu'il passe au premier plan, l'appli installe ou met à jour le mod toute seule. Si elle ne trouve pas le jeu, l'onglet Cyber propose de choisir son dossier.
 
 Le mod se trouve ensuite dans `bin/x64/plugins/cyber_engine_tweaks/mods/FollowTheLyrics`, avec `archive/pc/mod/FollowTheCyber.archive`. Chaque nouvelle version de l'appli remet le mod à jour ; si le jeu était ouvert, il faut le relancer.
@@ -18,7 +18,7 @@ Le mod se trouve ensuite dans `bin/x64/plugins/cyber_engine_tweaks/mods/FollowTh
 python tools/build.py --cyber
 ```
 
-Donne `dist/FollowTheCyber-BetaV5.exe` (bêta : seulement les réglages) et `dist/FollowTheCyber-BetaV5-dev.exe` (mêmes fichiers, avec les infos de debug et les boutons de test). Le mode dev est reconnu au nom de l'exe ; lancé depuis le code source, l'appli est toujours en mode dev.
+Donne `dist/FollowTheCyber-OpenBetaV1.exe` (bêta : seulement les réglages) et `dist/FollowTheCyber-OpenBetaV1-dev.exe` (mêmes fichiers, avec les infos de debug et les boutons de test). Le mode dev est reconnu au nom de l'exe ; lancé depuis le code source, l'appli est toujours en mode dev.
 
 ## Comment ça marche
 
