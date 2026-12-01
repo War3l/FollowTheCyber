@@ -2479,12 +2479,19 @@ local function current()
 end
 
 function F.checkDeps()
-    if Mod.deps or not Game.GetPlayer() then
+    if (Mod.deps and Mod.deps.codeware) or not Game.GetPlayer() then
         return
     end
     local cw = pcall(function()
-        assert(Game.GetStaticEntitySystem() ~= nil and hudRoot() ~= nil)
+        assert(Game.GetStaticEntitySystem() ~= nil)
     end)
+    if not cw then
+        Mod.depsFrom = Mod.depsFrom or Mod.clock
+        if Mod.clock - Mod.depsFrom >= 30 then
+            Mod.deps = { codeware = false, archive = true }
+        end
+        return
+    end
     local arc = true
     if cw then
         local ok, found = pcall(function()

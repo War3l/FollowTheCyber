@@ -196,6 +196,8 @@ class App:
             self.cleanup_timer.stop()
 
     def check_update(self, manual=False):
+        if settings.CYBER:
+            return
         if self.update_info:
             if manual:
                 self.panel.show_update(self.update_info)

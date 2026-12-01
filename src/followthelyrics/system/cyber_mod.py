@@ -258,9 +258,6 @@ class CyberLink:
     def missing(self):
         if self.connected():
             return (self.state or {}).get("missing", "")
-        root = cyber_install.root_from_mod_dir(self.bridge.folder)
-        if root is not None and not cyber_install.has_codeware(root):
-            return "codeware"
         return ""
 
     @property

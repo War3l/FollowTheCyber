@@ -1,4 +1,4 @@
-FollowTheCyber - open beta V1
+FollowTheCyber - open beta V2
 =============================
 
 FollowTheCyber shows the lyrics of the song you are playing right inside
@@ -25,7 +25,7 @@ Install
 1. Install Cyber Engine Tweaks, RED4ext and Codeware, and launch the game
    once with them.
 2. Unzip this folder anywhere (Desktop, Documents...).
-3. Run FollowTheCyber-OpenBetaV1.exe.
+3. Run FollowTheCyber-OpenBetaV2.exe.
    If Windows shows "Windows protected your PC", click "More info"
    then "Run anyway".
 4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
@@ -83,4 +83,4 @@ Uninstall
 Delete these from your Cyberpunk 2077 folder:
 - bin\x64\plugins\cyber_engine_tweaks\mods\FollowTheLyrics
 - archive\pc\mod\FollowTheCyber.archive
-Then delete FollowTheCyber-OpenBetaV1.exe.
+Then delete FollowTheCyber-OpenBetaV2.exe.

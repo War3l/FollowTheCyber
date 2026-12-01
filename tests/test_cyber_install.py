@@ -152,8 +152,6 @@ def test_missing_codeware_or_archive_is_reported(tmp_path):
     link, _cfg = make_link(tmp_path)
     root = make_game(tmp_path)
     link.choose(str(root))
-    assert link.missing() == "codeware"
-    root.joinpath(*cyber_install.CODEWARE_REL).mkdir(parents=True)
     assert link.missing() == ""
     state = link.bridge.folder / game_bridge.STATE
     for missing in ("archive", "codeware", ""):

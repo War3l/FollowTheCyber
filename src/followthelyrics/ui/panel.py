@@ -1180,6 +1180,9 @@ class Panel(QWidget):
             ),
         )
         self.check_lbl = row.hint_label
+        if settings.CYBER:
+            self.check_btn.hide()
+            self.check_lbl.hide()
 
         about = Card(i18n.tr("À propos"))
         site = button(i18n.tr("Ouvrir le site"))
