@@ -25,6 +25,8 @@ NUMBERS = {
     "dist": (5.0, 25.0),
     "glow": (0.0, 0.35),
     "pos": (0.25, 2.5),
+    "track": (0.0, 0.4),
+    "wallshare": (0.0, 100.0),
 }
 DEFAULTS = {
     "enabled": True,
@@ -43,6 +45,8 @@ DEFAULTS = {
     "dist": 9.0,
     "glow": 0.1,
     "pos": 1.0,
+    "track": 0.0,
+    "wallshare": 50.0,
 }
 RADIO_OFFSET = (-15.0, 15.0)
 DERIVED = ("walls", "tags", "open")
@@ -118,6 +122,8 @@ def control_rows(values, rev, cmd="", dev_mode=False, app_lang="en"):
     rows.append(f"dist={v['dist']:.1f}")
     rows.append(f"glow={v['glow']:.3f}")
     rows.append(f"pos={v['pos']:.2f}")
+    rows.append(f"track={v['track']:.2f}")
+    rows.append(f"wallshare={v['wallshare']:.0f}")
     rows.append("end")
     return rows
 

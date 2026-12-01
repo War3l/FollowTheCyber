@@ -92,6 +92,7 @@ class App:
             self.cfg.get("liriqo", True),
             self.cfg.get("translation", False),
         )
+        self.worker.lyrics_source = self.cfg.get("lyrics_source", "auto")
         self.worker.sources.connect(self.w_sources)
         self.worker.browsers.connect(self.w_browsers)
         self.worker.track.connect(self.w_track)
@@ -515,6 +516,8 @@ class App:
                 self.worker.retranslate()
         elif key == "liriqo":
             self.worker.upgrade = bool(value)
+        elif key == "lyrics_source":
+            self.worker.lyrics_source = value
         o.poke()
 
     def _update_none(self, error):

@@ -43,6 +43,7 @@ class MediaWorker(QThread):
     ):
         super().__init__()
         self.upgrade = bool(upgrade)
+        self.lyrics_source = "auto"
         self.translate = bool(translate)
         self._reload = False
         self._asked: set = set()
@@ -180,7 +181,11 @@ class MediaWorker(QThread):
             return
         try:
             lines, reliable = providers.fetch_lyrics_ex(
-                np.title, np.artist, np.album, np.duration
+                np.title,
+                np.artist,
+                np.album,
+                np.duration,
+                self.lyrics_source,
             )
         except Exception:
             logger.warning("_fetch_inner failed", exc_info=True)

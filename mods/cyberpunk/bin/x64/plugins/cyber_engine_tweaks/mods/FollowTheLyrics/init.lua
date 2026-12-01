@@ -349,6 +349,8 @@ F.TR = {
     ["Distance du texte 3D (m)"] = { "3D text distance (m)", "Distancia del texto 3D (m)", "3D 文字距离（米）" },
     ["Glow"] = { "Glow", "Brillo", "光晕" },
     ["Police"] = { "Font", "Fuente", "字体" },
+    ["Espacement des lettres"] = { "Letter spacing", "Espaciado de letras", "字母间距" },
+    ["Part sur les murs"] = { "Share on walls", "Parte en las paredes", "墙面比例" },
     ["Vérifier que ça marche"] = { "Check that it works", "Comprobar que funciona", "检查是否正常" },
     ["Couleur des lettres"] = { "Letter color", "Color de las letras", "字母颜色" },
     ["Blanc"] = { "White", "Blanco", "白色" },
@@ -551,6 +553,8 @@ Mod.cast = 0
 Mod.lost = 0
 Mod.rays = 0
 Mod.em = {}
+Mod.track = 0
+Mod.wallShare = 50
 Mod.scanDue = 0
 Mod.occLeft = 0
 Mod.perfNow = {}
@@ -606,6 +610,26 @@ end
 
 function F.wallsOnly(t)
     return Mod.show == "walls" and not (t and t.wide)
+end
+
+function F.airFirst(t)
+    if F.wallsOnly(t) then
+        return false
+    end
+    if t.skyOnly then
+        return true
+    end
+    if Mod.wallShare == 50 then
+        return t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR)
+    end
+    return math.random() * 100 >= Mod.wallShare
+end
+
+function F.redo(field, value)
+    if Mod[field] ~= value then
+        Mod[field] = value
+        Mod.lastId = nil
+    end
 end
 
 local function tagLetter(ch)
@@ -2461,7 +2485,7 @@ local function spawn(text, chorus)
         t.wordMode = false
     end
     if t.tagMode then
-        t.airFirst = not F.wallsOnly(t) and (t.skyOnly or t.chorus or (Mod.lastLine == "wall" and math.random() < K.MIX_AIR))
+        t.airFirst = F.airFirst(t)
     end
     Mod.renderer = t.tagMode and "lettres posées dans le monde" or (t.ink and "textes du jeu" or "rien (erreur)")
     table.insert(Mod.texts, t)
@@ -3145,7 +3169,7 @@ function F.skyWidth(air, h, maxW)
     for _, wl in ipairs(air.wordsL) do
         local w = 0
         for _, l in ipairs(wl.list) do
-            w = w + l.px * m
+            w = w + (l.px + fs * Mod.track) * m
         end
         if rw > 0 and rw + gap + w > maxW then
             rows = rows + 1
@@ -3376,7 +3400,7 @@ function F.skyLayout(air)
     for _, wl in ipairs(air.wordsL) do
         wl.w = 0
         for _, l in ipairs(wl.list) do
-            l.w = l.px * m
+            l.w = (l.px + fontSizeOf(air) * Mod.track) * m
             wl.w = wl.w + l.w
         end
     end
@@ -4209,10 +4233,12 @@ function F.readControl()
     end
     for i, f in ipairs(FONTS) do
         if c.font and c.font:lower() == f.name:lower() then
-            Mod.font = i
+            F.redo("font", i)
         end
     end
     Mod.size = F.number(c.size, 0.4, 2.5, Mod.size)
+    F.redo("track", F.number(c.track, 0, 0.4, Mod.track))
+    Mod.wallShare = F.number(c.wallshare, 0, 100, Mod.wallShare)
     Mod.dist = F.number(c.dist, K.SKY3_D_MIN, K.SKY3_D_MAX, Mod.dist)
     Mod.glow = F.number(c.glow, 0, 0.35, Mod.glow)
     Mod.posScale = F.number(c.pos, 0.25, 2.5, Mod.posScale)
@@ -4375,6 +4401,8 @@ function F.writeState()
         "lang=" .. Mod.lang,
         "color=" .. ({ "white", "album", "sky" })[Mod.colorMode],
         "font=" .. (FONTS[Mod.font] or FONTS[1]).name:lower(),
+        "track=" .. string.format("%.2f", Mod.track),
+        "wallshare=" .. string.format("%.0f", Mod.wallShare),
         "size=" .. string.format("%.2f", Mod.size),
         "dist=" .. string.format("%.1f", Mod.dist),
         "glow=" .. string.format("%.3f", Mod.glow),
@@ -4666,13 +4694,15 @@ registerForEvent("onDraw", function()
             Mod.size = ImGui.SliderFloat(F.tr("Taille"), Mod.size, 0.4, 2.5)
             Mod.dist = ImGui.SliderFloat(F.tr("Distance du texte 3D (m)"), Mod.dist, K.SKY3_D_MIN, K.SKY3_D_MAX)
             Mod.glow = ImGui.SliderFloat(F.tr("Glow"), Mod.glow, 0, 0.35)
+            F.redo("track", ImGui.SliderFloat(F.tr("Espacement des lettres"), Mod.track, 0, 0.4))
+            Mod.wallShare = ImGui.SliderFloat(F.tr("Part sur les murs"), Mod.wallShare, 0, 100, "%.0f %%")
             if Mod.dev then
                 Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
             end
             if ImGui.BeginCombo(F.tr("Police"), FONTS[Mod.font].name) then
                 for i, f in ipairs(FONTS) do
                     if ImGui.Selectable(f.name, i == Mod.font) then
-                        Mod.font = i
+                        F.redo("font", i)
                     end
                 end
                 ImGui.EndCombo()

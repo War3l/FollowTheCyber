@@ -221,12 +221,20 @@ def _netease_pass(session: _Session, found, sure: bool, limit: int):
 
 
 def _fetch(
-    session: _Session, title: str, artist: str, album: str, duration: float
+    session: _Session,
+    title: str,
+    artist: str,
+    album: str,
+    duration: float,
+    source: str = "auto",
 ) -> list[model.Line] | None:
     wanted = parsing.candidates(title, artist)
     found = [
-        _netease_search(session, track, art, duration) for track, art in wanted
+        _netease_search(session, track, art, duration)
+        for track, art in (wanted if source != "lrclib" else [])
     ]
+    if source == "netease":
+        wanted = []
     lines, fallback = _netease_pass(session, found, True, 3)
     for track, art in wanted:
         if lines:
@@ -263,10 +271,14 @@ def fetch_lyrics(
 
 
 def fetch_lyrics_ex(
-    title: str, artist: str, album: str = "", duration: float = 0
+    title: str,
+    artist: str,
+    album: str = "",
+    duration: float = 0,
+    source: str = "auto",
 ) -> tuple[list[model.Line] | None, bool]:
     session = _Session()
-    lines = _fetch(session, title, artist, album, duration)
+    lines = _fetch(session, title, artist, album, duration, source)
     return lines, not (lines is None and session.failed)
 
 

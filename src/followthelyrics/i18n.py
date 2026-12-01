@@ -1556,6 +1556,41 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Abre el juego. Si ya está abierto, reinícialo, o pulsa «Reload all mods» en la consola de CET.",
         "启动游戏。如果已在运行，请重启游戏，或在 CET 控制台中点击“Reload all mods”。",
     ),
+    "Espacement des lettres": (
+        "Letter spacing",
+        "Espaciado de letras",
+        "字母间距",
+    ),
+    "Écarte les lettres du texte 3D, pratique avec Orbitron.": (
+        "Spreads the 3D letters apart, handy with Orbitron.",
+        "Separa las letras del texto 3D, útil con Orbitron.",
+        "拉开 3D 文字的字母间距，适合 Orbitron。",
+    ),
+    "Part sur les murs": (
+        "Share on walls",
+        "Parte en las paredes",
+        "墙面比例",
+    ),
+    "En mode « Les deux » : à 100 %, tout va sur les murs quand il y en a ; à 0 %, tout est en 3D. À 50 %, le mod choisit.": (
+        "In Both mode: at 100%, everything goes on walls when there are some; at 0%, everything is 3D. At 50%, the mod decides.",
+        "En modo Ambos: al 100 %, todo va a las paredes cuando las hay; al 0 %, todo en 3D. Al 50 %, decide el mod.",
+        "“两者”模式：100% 时有墙就全部上墙；0% 时全部为 3D。50% 时由模组决定。",
+    ),
+    "Source des paroles": (
+        "Lyrics source",
+        "Fuente de las letras",
+        "歌词来源",
+    ),
+    "Automatique essaie toutes les sources. Le choix compte pour les chansons pas encore trouvées.": (
+        "Automatic tries every source. The choice applies to songs not found yet.",
+        "Automático prueba todas las fuentes. La elección cuenta para las canciones aún no encontradas.",
+        "自动会尝试所有来源。此选择仅对尚未找到的歌曲生效。",
+    ),
+    "Automatique": (
+        "Automatic",
+        "Automático",
+        "自动",
+    ),
     "Il manque Codeware": (
         "Codeware is missing",
         "Falta Codeware",

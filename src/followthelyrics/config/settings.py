@@ -68,6 +68,11 @@ POSITIONS = {"left": "Gauche", "center": "Centre", "right": "Droite"}
 COLORS = {"album": "Couleurs de l'album", "white": "Blanc lumineux"}
 STYLES = {"kinetic": "Cinétique", "karaoke": "Karaoké", "simple": "Simple"}
 TITLE_DROP = {"always": "Toujours", "desktop": "Hors jeu", "never": "Jamais"}
+LYRIC_SOURCES = {
+    "auto": "Automatique",
+    "lrclib": "LRCLIB",
+    "netease": "NetEase",
+}
 
 
 def app_label(app_id: str) -> str:
@@ -131,6 +136,7 @@ DEFAULTS: dict[str, Any] = {
     "translation": False,
     "lang": "en",
     "liriqo": True,
+    "lyrics_source": "auto",
     "beat": True,
     "card": True,
     "particles": True,

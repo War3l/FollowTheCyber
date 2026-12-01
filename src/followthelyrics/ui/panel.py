@@ -854,6 +854,20 @@ class Panel(QWidget):
                 "l'artiste lui sont envoyés."
             ),
         )
+        self.lyrics_source = widgets.Segmented(
+            translated(settings.LYRIC_SOURCES)
+        )
+        self.lyrics_source.changed.connect(
+            lambda k: self.set("lyrics_source", k)
+        )
+        lyr.add_row(
+            i18n.tr("Source des paroles"),
+            self.lyrics_source,
+            i18n.tr(
+                "Automatique essaie toutes les sources. Le choix compte pour "
+                "les chansons pas encore trouvées."
+            ),
+        )
         later = button("−", "round")
         earlier = button("+", "round")
         reset = button(i18n.tr("Remettre à zéro"), "link")
@@ -1294,6 +1308,7 @@ class Panel(QWidget):
             self.mode_cards[cfg["mode"]].setChecked(True)
             self.quick_mode.set_value(cfg["mode"])
             self.position.set_value(cfg["position"])
+            self.lyrics_source.set_value(cfg.get("lyrics_source", "auto"))
             column = cfg["mode"] in ("classic", "typewriter")
             self.position.setEnabled(column)
             self.position_row.setEnabled(column)

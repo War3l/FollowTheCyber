@@ -86,6 +86,21 @@ SLIDER_ROWS: tuple[tuple[str, str, int, str, str | None], ...] = (
         "se met plus loin tout seul pour te laisser le temps de lire.",
     ),
     ("glow", "Glow", 1000, "{:.2f}", None),
+    (
+        "track",
+        "Espacement des lettres",
+        100,
+        "{:.2f}",
+        "Écarte les lettres du texte 3D, pratique avec Orbitron.",
+    ),
+    (
+        "wallshare",
+        "Part sur les murs",
+        1,
+        "{:.0f} %",
+        "En mode « Les deux » : à 100 %, tout va sur les murs quand il y en "
+        "a ; à 0 %, tout est en 3D. À 50 %, le mod choisit.",
+    ),
     ("pos", "Correction position", 100, "{:.2f}", None),
 )
 TESTS = (
