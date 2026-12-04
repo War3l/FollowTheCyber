@@ -963,6 +963,9 @@ local function scanStep(cam, count)
         Mod.scanIdx = Mod.scanIdx % #SCAN + 1
         local yaw, el, low = SCAN[Mod.scanIdx][1], SCAN[Mod.scanIdx][2], SCAN[Mod.scanIdx][3]
         local a, e = math.rad(yaw), math.rad(el)
+        if Mod.ground and (cam.pitch or 0) < -0.1 then
+            e = math.max(e + math.asin(math.max(cam.pitch, -1)), math.rad(-80))
+        end
         local c, s = math.cos(a), math.sin(a)
         local ce = math.cos(e)
         local dx = (cam.fx * c - cam.fy * s) * ce
@@ -1704,13 +1707,13 @@ function F.startSeg(t, i, cam, whole)
         local spare = c.h.floor and t.useFloor
         if spare then
             floors = floors + 1
-        elseif not (whole and c.h.floor) then
+        elseif not (whole and c.h.floor and not Mod.ground) then
             tries = tries + 1
         end
         if Mod.cast > cap or whole and (tries > K.PLAN_TRIES or Mod.rays <= 0) then
             return nil
         end
-        if not (whole and c.h.floor) and (spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5)) then
+        if not (whole and c.h.floor and not Mod.ground) and (spare and floors <= K.FLOOR_TRIES or not spare and tries <= (t.tagMode and 12 or 5)) then
             f = frameFrom(c.h, cam)
         end
         if f and not f.floor and not bigWall(cam, f, c) then
