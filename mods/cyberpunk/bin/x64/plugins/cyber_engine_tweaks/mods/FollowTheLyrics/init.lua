@@ -544,7 +544,13 @@ local function quatFromBasis(f)
         local q = math.sqrt(1 + m22 - m00 - m11) * 2
         r, i, j, k = (m10 - m01) / q, (m02 + m20) / q, (m12 + m21) / q, 0.25 * q
     end
-    return Quaternion.new({ i = i, j = j, k = k, r = r })
+    local ok, q = pcall(Quaternion.new, i, j, k, r)
+    if ok and q then
+        return q
+    end
+    q = Quaternion.new()
+    q.i, q.j, q.k, q.r = i, j, k, r
+    return q
 end
 Mod.tagQueue = {}
 Mod.oldLines = {}
