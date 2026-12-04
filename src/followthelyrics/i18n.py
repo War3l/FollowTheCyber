@@ -1591,6 +1591,21 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Automático",
         "自动",
     ),
+    "Personnalisée": (
+        "Custom",
+        "Personalizada",
+        "自定义",
+    ),
+    "Police personnalisée": (
+        "Custom font",
+        "Fuente personalizada",
+        "自定义字体",
+    ),
+    "Chemin d'une police du jeu ou d'un mod de police (fichier .inkfontfamily, visible dans WolvenKit), puis choisis Personnalisée. Ajoute |Bold à la fin pour un style précis.": (
+        "Path of a game font or a font mod (.inkfontfamily file, shown in WolvenKit), then pick Custom. Add |Bold at the end for a specific style.",
+        "Ruta de una fuente del juego o de un mod de fuentes (archivo .inkfontfamily, visible en WolvenKit), luego elige Personalizada. Añade |Bold al final para un estilo concreto.",
+        "游戏字体或字体模组的路径（.inkfontfamily 文件，可在 WolvenKit 中查看），然后选择“自定义”。在末尾加 |Bold 可指定样式。",
+    ),
     "Il manque Codeware": (
         "Codeware is missing",
         "Falta Codeware",

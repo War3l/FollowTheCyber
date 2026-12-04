@@ -4,6 +4,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog
 from PyQt6.QtWidgets import QGridLayout
 from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLineEdit
 from PyQt6.QtWidgets import QSlider
 from PyQt6.QtWidgets import QWidget
 
@@ -71,7 +72,11 @@ CHOICE_ROWS: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
     (
         "font",
         "Police",
-        {"rajdhani": "Rajdhani", "orbitron": "Orbitron"},
+        {
+            "rajdhani": "Rajdhani",
+            "orbitron": "Orbitron",
+            "custom": "Personnalisée",
+        },
         None,
     ),
 )
@@ -102,6 +107,11 @@ SLIDER_ROWS: tuple[tuple[str, str, int, str, str | None], ...] = (
         "a ; à 0 %, tout est en 3D. À 50 %, le mod choisit.",
     ),
     ("pos", "Correction position", 100, "{:.2f}", None),
+)
+FONT_HINT = (
+    "Chemin d'une police du jeu ou d'un mod de police (fichier "
+    ".inkfontfamily, visible dans WolvenKit), puis choisis Personnalisée. "
+    "Ajoute |Bold à la fin pour un style précis."
 )
 TESTS = (
     ("test_line", "Tester une ligne"),
@@ -209,6 +219,15 @@ class CyberPage:
             seg.changed.connect(lambda v, k=key: self.on_change(k, v))
             c.add_row(i18n.tr(name), seg, i18n.tr(hint) if hint else None)
             self.choices[key] = seg
+        self.fontpath = QLineEdit()
+        self.fontpath.setPlaceholderText("base\\...\\font.inkfontfamily")
+        self.fontpath.setFixedWidth(320)
+        self.fontpath.editingFinished.connect(
+            lambda: self.on_change("fontpath", self.fontpath.text())
+        )
+        c.add_row(
+            i18n.tr("Police personnalisée"), self.fontpath, i18n.tr(FONT_HINT)
+        )
         for key, name, mult, fmt, hint in SLIDER_ROWS:
             if key in DEV_ONLY and not self.link.dev:
                 continue
@@ -368,6 +387,9 @@ class CyberPage:
                     t.setChecked(values[key])
             for key, seg in self.choices.items():
                 seg.set_value(values[key])
+            fp = getattr(self, "fontpath", None)
+            if fp is not None and not fp.hasFocus():
+                fp.setText(values.get("fontpath", ""))
             for key, (s, value, mult, fmt) in self.sliders.items():
                 if not s.isSliderDown():
                     s.setValue(round(values[key] * mult))

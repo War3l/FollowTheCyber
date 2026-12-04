@@ -44,6 +44,9 @@ class SmtcSession:
         self._manager = self._loop.run_until_complete(
             SessionManager.request_async()
         )
+        self._clock_key = None
+        self._clock_pos = 0.0
+        self._clock_at = 0.0
 
     def now_playing(self, blocked, guard):
         return self._loop.run_until_complete(self._now_playing(blocked, guard))
@@ -117,6 +120,8 @@ class SmtcSession:
                     position += elapsed
             except Exception:
                 logger.debug("_now_playing failed", exc_info=True)
+        if duration <= 0 and position <= 0:
+            position = self._own_clock(session, props, playing)
         return track.NowPlaying(
             title=props.title,
             artist=track.clean_artist(props.artist or ""),
@@ -127,6 +132,17 @@ class SmtcSession:
             app=session.source_app_user_model_id or "",
             site=site,
         )
+
+    def _own_clock(self, session, props, playing):
+        key = (session.source_app_user_model_id, props.title, props.artist)
+        now = time.monotonic()
+        if key != self._clock_key:
+            self._clock_key = key
+            self._clock_pos = 0.0
+        elif playing:
+            self._clock_pos += min(now - self._clock_at, 2.0)
+        self._clock_at = now
+        return self._clock_pos
 
     async def _cover(self, blocked, guard):
         session, props, _site = await self._pick(blocked, guard)

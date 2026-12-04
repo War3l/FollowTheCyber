@@ -4174,6 +4174,24 @@ function F.number(v, lo, hi, old)
     return clamp(n, lo, hi)
 end
 
+function F.customFont(spec)
+    spec = (spec or ""):gsub("/", "\\")
+    local path, style = spec:match("^%s*(.-)%s*|%s*(.-)%s*$")
+    path = path or spec:match("^%s*(.-)%s*$")
+    local f = nil
+    if path:lower():match("%.inkfontfamily$") then
+        f = { name = "Custom", path = path, style = (style and style ~= "") and style or "Regular" }
+    end
+    local old = FONTS[3]
+    if (old and old.path .. old.style) ~= (f and f.path .. f.style) then
+        FONTS[3] = f
+        Mod.lastId = nil
+    end
+    if not f and Mod.font == 3 then
+        Mod.font = 1
+    end
+end
+
 function F.command(name)
     if name == "test_line" then
         spawn(F.tr("Monte le son encore une fois ce soir"), false)
@@ -4231,6 +4249,7 @@ function F.readControl()
     elseif c.color == "sky" then
         Mod.colorMode = 3
     end
+    F.customFont(c.fontpath)
     for i, f in ipairs(FONTS) do
         if c.font and c.font:lower() == f.name:lower() then
             F.redo("font", i)
