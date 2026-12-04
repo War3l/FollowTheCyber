@@ -11,7 +11,17 @@ from followthelyrics.system import cyber_install
 RADIO_APP = "cyberpunk-radio"
 STATE_FRESH = 3.0
 
-TOGGLES = ("enabled", "walls", "tags", "rotflip", "flipy", "radio")
+TOGGLES = (
+    "enabled",
+    "walls",
+    "tags",
+    "rotflip",
+    "flipy",
+    "radio",
+    "ground",
+    "onads",
+    "lookup",
+)
 CHOICES = {
     "show": ("sky", "walls", "both"),
     "open": ("sky", "air", "fake"),
@@ -35,6 +45,9 @@ DEFAULTS = {
     "rotflip": False,
     "flipy": False,
     "radio": True,
+    "ground": False,
+    "onads": False,
+    "lookup": True,
     "show": "both",
     "open": "sky",
     "style": "kinetic",

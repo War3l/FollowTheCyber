@@ -1606,6 +1606,36 @@ TEXTS: dict[str, tuple[str, str, str]] = {
         "Ruta de una fuente del juego o de un mod de fuentes (archivo .inkfontfamily, visible en WolvenKit), luego elige Personalizada. Añade |Bold al final para un estilo concreto.",
         "游戏字体或字体模组的路径（.inkfontfamily 文件，可在 WolvenKit 中查看），然后选择“自定义”。在末尾加 |Bold 可指定样式。",
     ),
+    "Paroles au sol": (
+        "Lyrics on the ground",
+        "Letras en el suelo",
+        "地面歌词",
+    ),
+    "Les paroles peuvent aussi s'écrire par terre, comme sur les murs.": (
+        "Lyrics can also be written on the floor, like on walls.",
+        "Las letras también pueden escribirse en el suelo, como en las paredes.",
+        "歌词也可以像墙面一样写在地上。",
+    ),
+    "Sur les pubs et graffitis": (
+        "On ads and graffiti",
+        "Sobre anuncios y grafitis",
+        "覆盖广告和涂鸦",
+    ),
+    "Écrit aussi sur les panneaux pub, les néons et par-dessus les graffitis.": (
+        "Also writes on ad billboards, neon signs and over graffiti.",
+        "También escribe en carteles, neones y encima de los grafitis.",
+        "也会写在广告牌、霓虹灯上，并覆盖涂鸦。",
+    ),
+    "Suivre le regard vers le ciel": (
+        "Follow your gaze to the sky",
+        "Seguir la mirada al cielo",
+        "跟随视线到天空",
+    ),
+    "Quand tu lèves la tête, le texte 3D monte dans le ciel là où tu regardes.": (
+        "When you look up, the 3D text rises into the sky where you look.",
+        "Cuando miras hacia arriba, el texto 3D sube al cielo donde miras.",
+        "抬头时，3D 文字会升到你看向的天空。",
+    ),
     "Il manque Codeware": (
         "Codeware is missing",
         "Falta Codeware",

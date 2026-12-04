@@ -351,6 +351,9 @@ F.TR = {
     ["Police"] = { "Font", "Fuente", "字体" },
     ["Espacement des lettres"] = { "Letter spacing", "Espaciado de letras", "字母间距" },
     ["Part sur les murs"] = { "Share on walls", "Parte en las paredes", "墙面比例" },
+    ["Paroles au sol"] = { "Lyrics on the ground", "Letras en el suelo", "地面歌词" },
+    ["Sur les pubs et graffitis"] = { "On ads and graffiti", "Sobre anuncios y grafitis", "覆盖广告和涂鸦" },
+    ["Suivre le regard vers le ciel"] = { "Follow your gaze to the sky", "Seguir la mirada al cielo", "跟随视线到天空" },
     ["Vérifier que ça marche"] = { "Check that it works", "Comprobar que funciona", "检查是否正常" },
     ["Couleur des lettres"] = { "Letter color", "Color de las letras", "字母颜色" },
     ["Blanc"] = { "White", "Blanco", "白色" },
@@ -364,6 +367,7 @@ F.TR = {
     ["Langue"] = { "Language", "Idioma", "语言" },
 }
 F.TR_PREFIX = { "texte du jeu indisponible : ", "erreur d'affichage : ", "erreur : " }
+F.GLASS = { "glass", "transparent", "invisible" }
 
 local AIR_GLOW = {}
 for i = 0, 5 do
@@ -555,6 +559,10 @@ Mod.rays = 0
 Mod.em = {}
 Mod.track = 0
 Mod.wallShare = 50
+Mod.ground = false
+Mod.onAds = false
+Mod.lookUp = true
+Mod.combat = false
 Mod.scanDue = 0
 Mod.occLeft = 0
 Mod.perfNow = {}
@@ -841,12 +849,16 @@ local function badSurface(mat)
         return false
     end
     local low = string.lower(mat)
-    for _, word in ipairs(BAD_SURFACES) do
+    for _, word in ipairs(Mod.onAds and F.GLASS or BAD_SURFACES) do
         if string.find(low, word, 1, true) then
             return true
         end
     end
     return false
+end
+
+function F.paint()
+    return Mod.onAds and 0.05 or PAINT_OFFSET
 end
 
 function F.rayRaw(ax, ay, az, bx, by, bz, group)
@@ -966,6 +978,17 @@ local function scanStep(cam, count)
             cam.y + dy * range,
             cam.z + dz * range
         )
+        if not hit and not Mod.badGroups.Terrain then
+            hit = raycast(
+                cam.x + dx * skip,
+                cam.y + dy * skip,
+                cam.z + dz * skip,
+                cam.x + dx * range,
+                cam.y + dy * range,
+                cam.z + dz * range,
+                "Terrain"
+            )
+        end
         local keep = nil
         if hit and badSurface(hit.mat) then
             Mod.badSeen = (Mod.badSeen or 0) + 1
@@ -1369,9 +1392,9 @@ local function floorFrame(h, cam)
     ux, uy, uz = ux / ul, uy / ul, uz / ul
     return {
         floor = true,
-        x = h.x + nx * PAINT_OFFSET,
-        y = h.y + ny * PAINT_OFFSET,
-        z = h.z + nz * PAINT_OFFSET,
+        x = h.x + nx * F.paint(),
+        y = h.y + ny * F.paint(),
+        z = h.z + nz * F.paint(),
         ox = h.x, oy = h.y, oz = h.z,
         nx = nx, ny = ny, nz = nz,
         tx = uy * nz - uz * ny, ty = uz * nx - ux * nz, tz = ux * ny - uy * nx,
@@ -1401,9 +1424,9 @@ local function frameFrom(h, cam)
         tx, ty, tz = -tx, -ty, -tz
     end
     return {
-        x = h.x + nx * PAINT_OFFSET,
-        y = h.y + ny * PAINT_OFFSET,
-        z = h.z + nz * PAINT_OFFSET,
+        x = h.x + nx * F.paint(),
+        y = h.y + ny * F.paint(),
+        z = h.z + nz * F.paint(),
         ox = h.x,
         oy = h.y,
         oz = h.z,
@@ -1547,6 +1570,9 @@ local function surfaceCandidates(cam, t)
                 if u then
                     local score = -math.abs(dist - ideal) * 0.12 - math.abs(v - 0.45) * (t.tagMode and 0.5 or 1.2)
                     score = score - math.abs(u - 0.5) * (K.CENTER_W + speed * 0.5)
+                    if Mod.combat then
+                        score = score - math.abs(u - 0.5) * 3 - math.abs(v - 0.5) * 2 - math.max(0, dist - 12) * 0.3
+                    end
                     if t.tagMode then
                         score = score + clearance(spots, h.x, h.y, h.z) * SPREAD_W
                         if Mod.lastV and not cont then
@@ -1558,7 +1584,7 @@ local function surfaceCandidates(cam, t)
                     end
                     local rel = h.z - cam.z
                     if h.floor then
-                        score = score - FLOOR_PENALTY
+                        score = score - (Mod.ground and -3 or FLOOR_PENALTY)
                     elseif rel < -1.1 then
                         score = score - 2 + rel * 0.5
                     elseif rel > 4 then
@@ -3225,7 +3251,14 @@ function F.skyYaw(cam, spot)
         end
         yaw = clamp(math.atan(side / ahead), -0.42, 0.42)
     end
-    return yaw, math.rad(spot[2] * (1 - K.SKY3_NARROW_ELEV * fast))
+    local elev = math.rad(spot[2] * (1 - K.SKY3_NARROW_ELEV * fast))
+    if Mod.lookUp and not Mod.inCar then
+        local up = math.asin(clamp(cam.pitch or 0, -1, 1)) - math.rad(12)
+        if up > 0 then
+            elev = elev + math.min(up, math.rad(55))
+        end
+    end
+    return yaw, elev
 end
 
 function F.skySpot(cam, air, spot, d)
@@ -3248,6 +3281,9 @@ function F.skySpot(cam, air, spot, d)
     local drop = (nrows - 1) * ROW_GAP * h
     p.z = cam.z + d * math.tan(elev) + drop * 0.5
     local ground = F.skyGround(cam, p.x, p.y, p.z)
+    for _, s in ipairs({ -width * 0.5, width * 0.5 }) do
+        ground = math.max(ground, F.skyGround(cam, p.x + p.tx * s, p.y + p.ty * s, p.z))
+    end
     p.z = math.max(p.z, ground + K.SKY3_FLOOR + drop + h * 0.5)
     p.ok = true
     for _, s in ipairs({ 0, -width * 0.5, width * 0.5 }) do
@@ -3774,7 +3810,9 @@ function F.skyUpdate(t, cam)
     local age = Mod.clock - (air.arrived or air.born)
     if air.search then
         F.skyStep(cam, air)
-    elseif remaining and (air.blocked and age > K.SKY3_RETRY or age > K.SKY3_REPLACE and (not F.skySeen(air, cam) or F.skyPassing(air, cam))) then
+    elseif remaining and (air.blocked and age > K.SKY3_RETRY * 2 ^ math.min(air.retry or 0, 4) or age > K.SKY3_REPLACE and (not F.skySeen(air, cam) or F.skyPassing(air, cam))) then
+        local retry = air.blocked and (air.retry or 0) + 1 or 0
+        air.retry = retry
         if lit >= 1 then
             t.oldAirs = t.oldAirs or {}
             if #t.oldAirs >= 4 then
@@ -3790,6 +3828,7 @@ function F.skyUpdate(t, cam)
             t.oldAirs[#t.oldAirs + 1] = air
             t.air = nil
             if startAir(t, air.from + lit, cam) and t.air then
+                t.air.retry = retry
                 t.air.arrived = Mod.clock
                 if t.air.search then
                     t.air.search.again = true
@@ -4229,6 +4268,15 @@ function F.readControl()
     if c.walls then
         Mod.walls = c.walls == "1"
     end
+    if c.ground then
+        Mod.ground = c.ground == "1"
+    end
+    if c.onads then
+        Mod.onAds = c.onads == "1"
+    end
+    if c.lookup then
+        Mod.lookUp = c.lookup == "1"
+    end
     if c.tags and GLYPHS then
         Mod.tags = c.tags == "1"
     end
@@ -4429,6 +4477,10 @@ function F.writeState()
         "rotflip=" .. F.flag(Mod.rotFlip),
         "flipy=" .. F.flag(Mod.flipY),
         "radio=" .. F.flag(Mod.radio),
+        "ground=" .. F.flag(Mod.ground),
+        "onads=" .. F.flag(Mod.onAds),
+        "lookup=" .. F.flag(Mod.lookUp),
+        "combat=" .. F.flag(Mod.combat),
         "radio_on=" .. F.flag(Mod.radio and Mod.dev and Mod.radioOn),
         "radio_src=" .. F.oneLine(Mod.radioSrc or ""),
         "radio_station=" .. F.oneLine(Mod.radioStation or ""),
@@ -4454,6 +4506,10 @@ function F.tick(dt)
     if Mod.ctlIn <= 0 then
         Mod.ctlIn = K.CONTROL_EVERY
         pcall(F.readControl)
+        local ok, fight = pcall(function()
+            return Game.GetPlayer():IsInCombat()
+        end)
+        Mod.combat = ok and fight == true
     end
     Mod.radioIn = (Mod.radioIn or 0) - dt
     if Mod.radioIn <= 0 then
@@ -4715,6 +4771,9 @@ registerForEvent("onDraw", function()
             Mod.glow = ImGui.SliderFloat(F.tr("Glow"), Mod.glow, 0, 0.35)
             F.redo("track", ImGui.SliderFloat(F.tr("Espacement des lettres"), Mod.track, 0, 0.4))
             Mod.wallShare = ImGui.SliderFloat(F.tr("Part sur les murs"), Mod.wallShare, 0, 100, "%.0f %%")
+            Mod.ground = ImGui.Checkbox(F.tr("Paroles au sol"), Mod.ground)
+            Mod.onAds = ImGui.Checkbox(F.tr("Sur les pubs et graffitis"), Mod.onAds)
+            Mod.lookUp = ImGui.Checkbox(F.tr("Suivre le regard vers le ciel"), Mod.lookUp)
             if Mod.dev then
                 Mod.posScale = ImGui.SliderFloat("Correction position", Mod.posScale, 0.25, 2.5)
             end

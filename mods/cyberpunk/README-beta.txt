@@ -1,13 +1,12 @@
-FollowTheCyber - open beta V3
-=============================
+FollowTheCyber 1.0
+==================
 
 FollowTheCyber shows the lyrics of the song you are playing right inside
 Cyberpunk 2077: 3D letters around V, tags on the walls, or a message written
 in smoke in the sky. It works with music playing on your PC (Spotify, YouTube,
-etc.). In-game radio lyrics are not in this beta yet.
+etc.). In-game radio lyrics are not in this version yet.
 
-This mod is still in development. Thanks for testing it, and please keep this
-build to yourself for now.
+Thanks for using it! FollowTheCyber is free and its code is public.
 
 
 What you need
@@ -25,7 +24,7 @@ Install
 1. Install Cyber Engine Tweaks, RED4ext and Codeware, and launch the game
    once with them.
 2. Unzip this folder anywhere (Desktop, Documents...).
-3. Run FollowTheCyber-OpenBetaV3.exe.
+3. Run FollowTheCyber-1.0.exe.
    If Windows shows "Windows protected your PC", click "More info"
    then "Run anyway".
 4. Launch Cyberpunk 2077. As soon as the game window is in front, the app
@@ -50,6 +49,15 @@ How to use it
   around you), or Both (on a wall when there's one, 3D letters otherwise).
   You can also pick kinetic or karaoke style, colors, size, distance,
   glow and font.
+- "Lyrics on the ground" lets the lyrics be written on the floor too.
+- "On ads and graffiti" also writes on billboards, neon signs and over
+  graffiti.
+- "Follow your gaze to the sky": when you look up, the 3D text rises into
+  the sky where you look.
+- "Custom font": paste the path of a game font or a font mod
+  (.inkfontfamily file, shown in WolvenKit), then pick Custom in Font.
+  Add |Bold at the end for a specific style. Only the 3D text can change
+  font, the wall letters are images.
 - Japanese and Chinese lyrics always show as 3D letters, even in Walls mode
   (the wall letters only exist for the Latin alphabet for now).
 - "Check that it works" shows a test line in front of you, no music needed.
@@ -73,7 +81,7 @@ Nothing is sent anywhere by itself.
 
 Updates
 -------
-When you get a new beta, delete the old exe (starting the old one again would
+When you get a new version, delete the old exe (starting the old one again would
 put the old mod back), then run the new one. It updates the mod in the game by
 itself and keeps your settings. Close Cyberpunk completely and launch it again.
 
@@ -83,4 +91,4 @@ Uninstall
 Delete these from your Cyberpunk 2077 folder:
 - bin\x64\plugins\cyber_engine_tweaks\mods\FollowTheLyrics
 - archive\pc\mod\FollowTheCyber.archive
-Then delete FollowTheCyber-OpenBetaV3.exe.
+Then delete FollowTheCyber-1.0.exe.

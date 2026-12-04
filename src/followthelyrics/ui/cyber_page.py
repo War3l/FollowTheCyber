@@ -42,6 +42,25 @@ NOT_FOUND = {
 TOGGLE_ROWS: tuple[tuple[str, str, str | None], ...] = (
     ("enabled", "Paroles dans le jeu", "Coupe tout l'affichage du mod."),
 )
+EXTRA_ROWS: tuple[tuple[str, str, str | None], ...] = (
+    (
+        "ground",
+        "Paroles au sol",
+        "Les paroles peuvent aussi s'écrire par terre, comme sur les murs.",
+    ),
+    (
+        "onads",
+        "Sur les pubs et graffitis",
+        "Écrit aussi sur les panneaux pub, les néons et par-dessus les "
+        "graffitis.",
+    ),
+    (
+        "lookup",
+        "Suivre le regard vers le ciel",
+        "Quand tu lèves la tête, le texte 3D monte dans le ciel là où tu "
+        "regardes.",
+    ),
+)
 FLIP_ROWS: tuple[tuple[str, str, str | None], ...] = (
     ("rotflip", "Inverser l'inclinaison sur les murs", None),
     ("flipy", "Inverser la hauteur", None),
@@ -219,6 +238,8 @@ class CyberPage:
             seg.changed.connect(lambda v, k=key: self.on_change(k, v))
             c.add_row(i18n.tr(name), seg, i18n.tr(hint) if hint else None)
             self.choices[key] = seg
+        for key, name, hint in EXTRA_ROWS:
+            self.add_toggle(c, key, name, hint)
         self.fontpath = QLineEdit()
         self.fontpath.setPlaceholderText("base\\...\\font.inkfontfamily")
         self.fontpath.setFixedWidth(320)
