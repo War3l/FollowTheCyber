@@ -120,7 +120,7 @@ class SmtcSession:
                     position += elapsed
             except Exception:
                 logger.debug("_now_playing failed", exc_info=True)
-        if duration <= 0 and position <= 0:
+        if position <= 0:
             position = self._own_clock(session, props, playing)
         return track.NowPlaying(
             title=props.title,
