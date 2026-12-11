@@ -4,6 +4,9 @@
 <p align="center"><b>The song you're playing, written into Night City.</b><br>
 Live synced lyrics inside Cyberpunk 2077, for the music playing on your PC.</p>
 
+<p align="center"><a href="https://github.com/War3l/FollowTheCyber/releases/latest/download/FollowTheCyber-1.0.zip"><b>⬇ Download FollowTheCyber 1.0</b></a><br>
+<sub>Grab the zip, not the "Code" button: the source code is only for developers.</sub></p>
+
 > FollowTheCyber is still in development, so some things may change or not work perfectly yet.
 
 ## What it does
